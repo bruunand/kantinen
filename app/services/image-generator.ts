@@ -24,6 +24,26 @@ const CONTEXT_IMAGE_TYPES: Record<string, string> = {
 const BURGER_CHAINS = ["McDonald's", "Burger King"];
 const POULTRY_CHAIN = "KFC";
 const POULTRY_EMOJIS = ["🐔", "🦃"];
+const DRIVE_THRU_EXPRESSIONS = [
+  "warm and friendly, smiling genuinely",
+  "cheerful and upbeat, beaming with a big smile",
+  "polite, offering a practiced customer-service smile",
+  "proud and welcoming, grinning warmly",
+  "relaxed and casual, giving a friendly slight grin",
+  "tired from a long shift, with a faint weary smile",
+  "busy and hurried, with a quick polite smile",
+  "slightly distracted by their earpiece, with a mild courteous smile",
+  "frazzled from the lunch rush, smiling nervously",
+  "awkward, flashing a tight customer-service smile",
+  "unenthusiastic and deadpan, with a flat stare",
+  "bored and checked out, with heavy eyelids",
+];
+
+const WEEKDAYS_PER_WEEK = 5;
+const MS_PER_WEEK = 7 * 24 * 60 * 60 * 1000;
+// 1970-01-05 is a Monday in UTC, so week numbers align with Monday-Friday weeks
+const EPOCH_MONDAY_UTC = Date.UTC(1970, 0, 5);
+const MAX_BOUNDARY_ATTEMPTS = 200;
 
 interface ThemePrompt {
   /** Called per generation so a theme can vary between runs and react to the meal. */
@@ -41,7 +61,7 @@ export const themePrompts: Record<Theme, ThemePrompt> = {
   sweatshop: { describe: () => "Code sweatshop, White Monster cans visible" },
   drivethru: {
     describe: (meal) =>
-      `${pickDriveThruChain(meal)} drive-thru window, the person in this photo is the employee handing out the dish, wearing a hat and an earpiece`,
+      `${pickDriveThruChain(meal)} drive-thru window, the person in this photo is the employee handing out the dish, wearing a hat and an earpiece, looking ${pickRandom(DRIVE_THRU_EXPRESSIONS)}`,
     usesContextImage: true,
   },
 };
@@ -121,20 +141,113 @@ const readContextImageForDate = async (date: Date): Promise<string> => {
 };
 
 /**
- * Shuffles the photos once per week and gives each weekday its own slot, so
- * nobody shows up twice in a week while the order still varies week to week.
- * Repeats only happen when there are fewer photos than weekdays.
+ * Picks the photo for the given date using N-week rotation cycles (where N is
+ * the number of photos). Within each cycle every weekday gets every photo once
+ * and nobody repeats within a week; across consecutive weeks (including cycle
+ * boundaries) nobody lands on the same weekday two weeks in a row.
  */
 const pickContextImageForDate = (imageNames: string[], date: Date): string => {
-  const [monday] = getWeekdayDates(date);
-  const weekSeed = monday.toDateString();
-
-  // Sorted so the shuffle does not depend on the order readdir lists files in
+  // Sorted so the schedule does not depend on the order readdir lists files in
   const sortedNames = [...imageNames].sort();
-  const weekOrder = shuffleWithSeed(sortedNames, weekSeed);
+  const lineup = getWeekPhotoLineup(sortedNames, getWeekNumber(date));
 
-  return weekOrder[getWeekdayIndex(date) % weekOrder.length];
+  return lineup[getWeekdayIndex(date) % lineup.length];
 };
+
+const getWeekPhotoLineup = (
+  sortedNames: string[],
+  weekNumber: number
+): string[] => {
+  const count = sortedNames.length;
+  if (count <= 3) {
+    return lineupForOffset(sortedNames, positiveMod(weekNumber, count));
+  }
+
+  const cycle = Math.floor(weekNumber / count);
+  const weekInCycle = positiveMod(weekNumber, count);
+  const { order, offsets } = buildRawCycle(sortedNames, cycle);
+
+  // The last week of a cycle stays fixed so the next cycle only ever needs to
+  // inspect one cycle back rather than recursing through history.
+  if (weekInCycle === count - 1) {
+    return lineupForOffset(order, offsets[weekInCycle]);
+  }
+
+  const previousCycle = buildRawCycle(sortedNames, cycle - 1);
+  const previousWeek = lineupForOffset(
+    previousCycle.order,
+    previousCycle.offsets[count - 1]
+  );
+
+  const collisionFreeIndex = offsets
+    .slice(0, count - 1)
+    .findIndex(
+      (offset) => !sharesAnyWeekday(lineupForOffset(order, offset), previousWeek)
+    );
+
+  if (collisionFreeIndex !== -1) {
+    [offsets[0], offsets[collisionFreeIndex]] = [
+      offsets[collisionFreeIndex],
+      offsets[0],
+    ];
+    return lineupForOffset(order, offsets[weekInCycle]);
+  }
+
+  // Fallback when every non-final cyclic shift collides with the previous week:
+  // reshuffle week 0 to avoid both adjacent weeks.
+  if (weekInCycle === 0) {
+    const nextWeek = lineupForOffset(order, offsets[1]);
+    for (let attempt = 0; attempt < MAX_BOUNDARY_ATTEMPTS; attempt++) {
+      const candidate = lineupForOffset(
+        shuffleWithSeed(
+          sortedNames,
+          `photo-cycle-${cycle}-boundary-${attempt}`
+        ),
+        0
+      );
+      if (
+        !sharesAnyWeekday(candidate, previousWeek) &&
+        !sharesAnyWeekday(candidate, nextWeek)
+      ) {
+        return candidate;
+      }
+    }
+  }
+
+  return lineupForOffset(order, offsets[weekInCycle]);
+};
+
+const buildRawCycle = (sortedNames: string[], cycle: number) => {
+  const count = sortedNames.length;
+  const order = shuffleWithSeed(sortedNames, `photo-cycle-${cycle}-order`);
+  const offsets = shuffleWithSeed(
+    Array.from({ length: count }, (_, index) => index),
+    `photo-cycle-${cycle}-offsets`
+  );
+  return { order, offsets };
+};
+
+const lineupForOffset = (order: string[], offset: number): string[] =>
+  Array.from(
+    { length: WEEKDAYS_PER_WEEK },
+    (_, day) => order[(day + offset) % order.length]
+  );
+
+const sharesAnyWeekday = (first: string[], second: string[]): boolean =>
+  first.some((photo, day) => photo === second[day]);
+
+const getWeekNumber = (date: Date): number => {
+  const [monday] = getWeekdayDates(date);
+  const mondayUtc = Date.UTC(
+    monday.getFullYear(),
+    monday.getMonth(),
+    monday.getDate()
+  );
+  return Math.round((mondayUtc - EPOCH_MONDAY_UTC) / MS_PER_WEEK);
+};
+
+const positiveMod = (value: number, divisor: number): number =>
+  ((value % divisor) + divisor) % divisor;
 
 const getImageMimeType = (fileName: string): string | undefined =>
   CONTEXT_IMAGE_TYPES[path.extname(fileName).toLowerCase()];

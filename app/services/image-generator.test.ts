@@ -209,18 +209,69 @@ describe("generateImageForMeal", () => {
       expect(second).toBe(first);
     });
 
-    it("picks a different order of photos in the next week", async () => {
-      // Arrange: more photos than weekdays
+    it("never puts the same person on the same weekday in consecutive weeks", async () => {
+      // Arrange: 18 consecutive weeks (spanning multiple full 6-week cycles)
       vi.mocked(readdir).mockResolvedValue(PHOTOS as never);
-      const nextWeek = new Date("2026-12-02T12:00:00Z");
+      const weeks = Array.from({ length: 18 }, (_, index) => {
+        const day = new Date(MEAL_DATE);
+        day.setUTCDate(day.getUTCDate() + index * 7);
+        return getWeekdayDates(day);
+      });
 
-      // Act: generate every weekday of two consecutive weeks
-      await generateDriveThruImages(getWeekdayDates(MEAL_DATE));
-      await generateDriveThruImages(getWeekdayDates(nextWeek));
+      // Act: generate every weekday across all weeks
+      for (const weekDates of weeks) {
+        await generateDriveThruImages(weekDates);
+      }
 
-      // Assert: the weeks do not just repeat the same lineup
+      // Assert: every week has 5 distinct people and zero same-weekday repeats
+      // between consecutive weeks
       const photoNames = readPhotoNames();
-      expect(photoNames.slice(5)).not.toEqual(photoNames.slice(0, 5));
+      for (let weekIndex = 0; weekIndex < weeks.length; weekIndex++) {
+        const week = photoNames.slice(weekIndex * 5, (weekIndex + 1) * 5);
+        expect(new Set(week).size).toBe(5);
+
+        if (weekIndex > 0) {
+          const previousWeek = photoNames.slice(
+            (weekIndex - 1) * 5,
+            weekIndex * 5
+          );
+          for (let day = 0; day < 5; day++) {
+            expect(week[day]).not.toBe(previousWeek[day]);
+          }
+        }
+      }
+    });
+
+    it("rotates through every photo across consecutive weeks", async () => {
+      // Arrange: 6 photos over 6 consecutive weeks
+      vi.mocked(readdir).mockResolvedValue(PHOTOS as never);
+      const weeks = Array.from({ length: PHOTOS.length }, (_, index) => {
+        const day = new Date(MEAL_DATE);
+        day.setUTCDate(day.getUTCDate() + index * 7);
+        return getWeekdayDates(day);
+      });
+
+      // Act: generate every weekday for a full cycle
+      for (const weekDates of weeks) {
+        await generateDriveThruImages(weekDates);
+      }
+
+      // Assert: everyone appears at least once and nobody is left out for two
+      // weeks in a row
+      const photoNames = readPhotoNames();
+      expect(new Set(photoNames)).toEqual(new Set(PHOTOS));
+
+      const skippedPerWeek = weeks.map((_, weekIndex) => {
+        const week = new Set(
+          photoNames.slice(weekIndex * 5, (weekIndex + 1) * 5)
+        );
+        return PHOTOS.find((photo) => !week.has(photo));
+      });
+      for (let weekIndex = 1; weekIndex < skippedPerWeek.length; weekIndex++) {
+        expect(skippedPerWeek[weekIndex]).not.toBe(
+          skippedPerWeek[weekIndex - 1]
+        );
+      }
     });
 
     it("does not depend on the order resources is listed in", async () => {
@@ -484,6 +535,21 @@ describe("themePrompts", () => {
       // Assert: both props are asked for
       expect(description).toContain("hat");
       expect(description).toContain("earpiece");
+    });
+
+    it("varies the employee's facial expression between generations", () => {
+      // Arrange: use a poultry dish so the chain stays KFC and only the
+      // expression changes with Math.random
+      const randomSpy = vi.spyOn(Math, "random");
+
+      // Act: describe the scene across several random values
+      const descriptions = [0, 0.25, 0.5, 0.75, 0.99].map((value) => {
+        randomSpy.mockReturnValue(value);
+        return themePrompts.drivethru.describe("Kyllingebryst med ris");
+      });
+
+      // Assert: multiple distinct facial expressions are generated
+      expect(new Set(descriptions).size).toBe(descriptions.length);
     });
 
     it("uses a photo from resources as context", () => {

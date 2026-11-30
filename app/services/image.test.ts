@@ -25,7 +25,7 @@ describe("getCacheKey", () => {
     const key = getCacheKey(date, "drivethru");
 
     // Assert: the theme version sits next to the theme
-    expect(key).toBe("v3.4-corax-drivethru-v2-2024-07-31");
+    expect(key).toBe("v3.4-corax-drivethru-v3-2024-07-31");
   });
 
   it("gives different themes different keys on the same date", () => {
