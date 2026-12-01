@@ -45,10 +45,10 @@ describe("getThemeFromParams", () => {
     const request = requestWithTheme();
 
     // Act
-    const theme = getThemeFromParams(request, ["neutral", "streetfood"]);
+    const theme = getThemeFromParams(request, ["neutral", "foodtruck"]);
 
     // Assert
-    expect(theme).toBe("streetfood");
+    expect(theme).toBe("foodtruck");
   });
 
   it("returns null when no theme is available", () => {

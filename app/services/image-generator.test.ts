@@ -149,9 +149,9 @@ describe("generateImageForMeal", () => {
         .mocked(readFile)
         .mock.calls.map(([filePath]) => path.basename(String(filePath)));
 
-    const generateDriveThruImages = async (dates: Date[]) => {
+    const generateFoodTruckImages = async (dates: Date[]) => {
       for (const date of dates) {
-        await generateImageForMeal("key", "Lasagne", "drivethru", date);
+        await generateImageForMeal("key", "Lasagne", "foodtruck", date);
       }
     };
 
@@ -185,8 +185,8 @@ describe("generateImageForMeal", () => {
       // Arrange: a single png on disk
       vi.mocked(readdir).mockResolvedValue(["other.png"] as never);
 
-      // Act: generate a drive-thru image
-      await generateImageForMeal("key", "Lasagne", "drivethru", MEAL_DATE);
+      // Act: generate a food truck image
+      await generateImageForMeal("key", "Lasagne", "foodtruck", MEAL_DATE);
 
       // Assert: the photo is read from resources and attached as a png
       expect(String(vi.mocked(readFile).mock.calls[0][0])).toMatch(
@@ -201,8 +201,8 @@ describe("generateImageForMeal", () => {
       // Arrange: more photos than weekdays
       vi.mocked(readdir).mockResolvedValue(PHOTOS as never);
 
-      // Act: generate a drive-thru image for every weekday
-      await generateDriveThruImages(getWeekdayDates(MEAL_DATE));
+      // Act: generate a food truck image for every weekday
+      await generateFoodTruckImages(getWeekdayDates(MEAL_DATE));
 
       // Assert: five days, five different people
       expect(new Set(readPhotoNames()).size).toBe(5);
@@ -213,7 +213,7 @@ describe("generateImageForMeal", () => {
       vi.mocked(readdir).mockResolvedValue(PHOTOS as never);
 
       // Act: generate the same day twice
-      await generateDriveThruImages([MEAL_DATE, MEAL_DATE]);
+      await generateFoodTruckImages([MEAL_DATE, MEAL_DATE]);
 
       // Assert: a forced regeneration cannot collide with another day
       const [first, second] = readPhotoNames();
@@ -227,7 +227,7 @@ describe("generateImageForMeal", () => {
 
       // Act: generate every weekday across all weeks
       for (const weekDates of weeks) {
-        await generateDriveThruImages(weekDates);
+        await generateFoodTruckImages(weekDates);
       }
 
       // Assert: every week has 5 distinct people and zero same-weekday repeats
@@ -256,7 +256,7 @@ describe("generateImageForMeal", () => {
 
       // Act: generate every weekday for a full cycle
       for (const weekDates of weeks) {
-        await generateDriveThruImages(weekDates);
+        await generateFoodTruckImages(weekDates);
       }
 
       // Assert: nobody is left out of the cycle, png and jpg alike
@@ -271,7 +271,7 @@ describe("generateImageForMeal", () => {
         .mockResolvedValueOnce([...PHOTOS].reverse() as never);
 
       // Act: generate the same day once per listing
-      await generateDriveThruImages([MEAL_DATE, MEAL_DATE]);
+      await generateFoodTruckImages([MEAL_DATE, MEAL_DATE]);
 
       // Assert: both listings pick the same person
       const [first, second] = readPhotoNames();
@@ -282,8 +282,8 @@ describe("generateImageForMeal", () => {
       // Arrange: only two photos for five days
       vi.mocked(readdir).mockResolvedValue(["a.jpg", "b.jpg"] as never);
 
-      // Act: generate a drive-thru image for every weekday
-      await generateDriveThruImages(getWeekdayDates(MEAL_DATE));
+      // Act: generate a food truck image for every weekday
+      await generateFoodTruckImages(getWeekdayDates(MEAL_DATE));
 
       // Assert: every day got one of the photos, repeats being unavoidable
       const photoNames = readPhotoNames();
@@ -295,8 +295,8 @@ describe("generateImageForMeal", () => {
       // Arrange: a stray text file next to a single photo
       vi.mocked(readdir).mockResolvedValue(["notes.txt", "bjarne.jpg"] as never);
 
-      // Act: generate a drive-thru image
-      await generateImageForMeal("key", "Lasagne", "drivethru", MEAL_DATE);
+      // Act: generate a food truck image
+      await generateImageForMeal("key", "Lasagne", "foodtruck", MEAL_DATE);
 
       // Assert: only the photo is ever picked
       expect(String(vi.mocked(readFile).mock.calls[0][0])).toMatch(
@@ -311,11 +311,11 @@ describe("generateImageForMeal", () => {
       // Arrange: nothing usable on disk
       vi.mocked(readdir).mockResolvedValue(["README.md"] as never);
 
-      // Act: generate a drive-thru image
+      // Act: generate a food truck image
       const promise = generateImageForMeal(
         "key",
         "Lasagne",
-        "drivethru",
+        "foodtruck",
         MEAL_DATE
       );
 
@@ -457,85 +457,48 @@ describe("themePrompts", () => {
     expect(description).toContain("Monster");
   });
 
-  describe("drive-thru", () => {
-    it.each([
-      { random: 0, chain: "McDonald's" },
-      { random: 0.99, chain: "Burger King" },
-    ])(
-      "picks $chain for a non-chicken dish when Math.random is $random",
-      ({ random, chain }) => {
-        // Arrange: pin the random chain pick
-        vi.spyOn(Math, "random").mockReturnValue(random);
+  describe("food truck", () => {
+    it("sets the scene at a food truck", () => {
+      // Arrange / Act: describe the food truck scene
+      const description = themePrompts.foodtruck.describe("Lasagne");
 
-        // Act: describe the drive-thru scene for a pasta dish
-        const description = themePrompts.drivethru.describe("Lasagne");
-
-        // Assert: the picked burger chain is in the description
-        expect(description).toContain(chain);
-      }
-    );
-
-    it.each([
-      "Kyllingebryst med ris",
-      "Hønsefrikassé serveret med kartofler",
-      "Kalkunbryst med flødekartofler",
-    ])(
-      "picks KFC for the poultry dish %s",
-      (meal) => {
-        // Arrange: randomness would otherwise land on Burger King
-        vi.spyOn(Math, "random").mockReturnValue(0.99);
-
-        // Act: describe the drive-thru scene for a poultry dish
-        const description = themePrompts.drivethru.describe(meal);
-
-        // Assert: chicken and turkey always go to KFC
-        expect(description).toContain("KFC");
-      }
-    );
-
-    it.each(["Kyllingeburger med pommes frites", "Chili med kylling"])(
-      "picks KFC for %s even though another emoji wins on the menu",
-      (meal) => {
-        // Arrange: randomness would otherwise land on Burger King
-        vi.spyOn(Math, "random").mockReturnValue(0.99);
-
-        // Act: describe the drive-thru scene for a dish shown as 🍔 or 🌶
-        const description = themePrompts.drivethru.describe(meal);
-
-        // Assert: the chicken still sends it to KFC
-        expect(description).toContain("KFC");
-      }
-    );
-
-    it("picks a burger chain for a burger without poultry", () => {
-      // Arrange: pin the random chain pick to McDonald's
-      vi.spyOn(Math, "random").mockReturnValue(0);
-
-      // Act: describe the drive-thru scene for a beef burger
-      const description = themePrompts.drivethru.describe("Oksekødsburger");
-
-      // Assert: no poultry, no KFC
-      expect(description).toContain("McDonald's");
+      // Assert: the setting is a food truck
+      expect(description).toContain("Food truck");
     });
 
-    it("dresses the employee in a hat and an earpiece", () => {
-      // Arrange / Act: describe the drive-thru scene
-      const description = themePrompts.drivethru.describe("Lasagne");
+    it.each(["Lasagne", "Kyllingebryst med ris", "Oksekødsburger"])(
+      "names no fast food chain for %s",
+      (meal) => {
+        // Arrange: poultry and burgers used to steer the scene to a chain
+        const chains = ["KFC", "McDonald's", "Burger King"];
+
+        // Act: describe the food truck scene
+        const description = themePrompts.foodtruck.describe(meal);
+
+        // Assert: none of the chains are mentioned
+        for (const chain of chains) {
+          expect(description).not.toContain(chain);
+        }
+      }
+    );
+
+    it("dresses the cook in an apron and a cap", () => {
+      // Arrange / Act: describe the food truck scene
+      const description = themePrompts.foodtruck.describe("Lasagne");
 
       // Assert: both props are asked for
-      expect(description).toContain("hat");
-      expect(description).toContain("earpiece");
+      expect(description).toContain("apron");
+      expect(description).toContain("cap");
     });
 
-    it("varies the employee's facial expression between generations", () => {
-      // Arrange: use a poultry dish so the chain stays KFC and only the
-      // expression changes with Math.random
+    it("varies the cook's facial expression between generations", () => {
+      // Arrange: the expression is the only random part of the description
       const randomSpy = vi.spyOn(Math, "random");
 
       // Act: describe the scene across several random values
       const descriptions = [0, 0.25, 0.5, 0.75, 0.99].map((value) => {
         randomSpy.mockReturnValue(value);
-        return themePrompts.drivethru.describe("Kyllingebryst med ris");
+        return themePrompts.foodtruck.describe("Lasagne");
       });
 
       // Assert: multiple distinct facial expressions are generated
@@ -543,8 +506,8 @@ describe("themePrompts", () => {
     });
 
     it("uses a photo from resources as context", () => {
-      // Arrange / Act: look up the drive-thru prompt
-      const { usesContextImage } = themePrompts.drivethru;
+      // Arrange / Act: look up the food truck prompt
+      const { usesContextImage } = themePrompts.foodtruck;
 
       // Assert: it asks for a context image
       expect(usesContextImage).toBe(true);
