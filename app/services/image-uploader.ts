@@ -40,7 +40,7 @@ export const getImageUrlForKey = async (
     .expression(`public_id:meals/${key}`)
     .execute();
 
-  const url = existsSearch?.resources?.[0]?.url || null;
+  const url = existsSearch?.resources?.[0]?.secure_url || null;
   if (url) {
     urlCache.set(key, url);
   }

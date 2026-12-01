@@ -19,8 +19,21 @@ import {
   Themes,
 } from "~/services/theme";
 
-export const meta: MetaFunction = () => {
-  return [{ title: "Kantinen - CWO Huset" }];
+/** Page title, plus a link preview showing the same image as the page itself. */
+export const meta: MetaFunction<typeof loader> = ({ data }) => {
+  const title = { title: "Kantinen - CWO Huset" };
+  // There is no loader data when the loader failed
+  if (!data) {
+    return [title];
+  }
+
+  const imageUrl = data.backgroundImageUrl;
+  return [
+    title,
+    { property: "og:image", content: imageUrl },
+    { name: "twitter:card", content: "summary_large_image" },
+    { name: "twitter:image", content: imageUrl },
+  ];
 };
 
 export async function loader({ request }: LoaderFunctionArgs) {
