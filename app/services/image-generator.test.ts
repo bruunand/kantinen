@@ -132,9 +132,9 @@ describe("generateImageForMeal", () => {
     // Mirrors resources/, mixing jpg and png like the real set does
     const PHOTOS = [
       "balslev.jpg",
-      "elon.jpg",
       "flemming.png",
       "jarlund.jpg",
+      "mygind.jpg",
       "volden.jpg",
     ];
 
@@ -351,18 +351,34 @@ describe("generateImageForMeal", () => {
       expect(description).toContain("windmill");
     });
 
+    it.each([
+      ["Mygind", "mygind.jpg", "painting of a mountain bike"],
+      ["Jarlund", "jarlund.jpg", "crushed Mango Loco energy drink can"],
+      ["Balslev", "balslev.jpg", "rubber duck"],
+    ])(
+      "adds %s's prop to the scene when %s is the photo",
+      async (_person, photo, prop) => {
+        // Arrange: the person is the only photo on disk
+        vi.mocked(readdir).mockResolvedValue([photo] as never);
+
+        // Act: generate a food truck image
+        await generateImageForMeal("key", "Lasagne", "foodtruck", MEAL_DATE);
+
+        // Assert: the scene asks for the person's prop
+        expect(requestPayload().variables.theme).toContain(prop);
+      }
+    );
+
     it("adds no person details for anyone else", async () => {
       // Arrange: someone without person details is the only photo on disk
-      vi.mocked(readdir).mockResolvedValue(["elon.jpg"] as never);
+      vi.mocked(readdir).mockResolvedValue(["bjarne.jpg"] as never);
 
       // Act: generate a food truck image
       await generateImageForMeal("key", "Lasagne", "foodtruck", MEAL_DATE);
 
-      // Assert: neither Volden's nor Flemming's details leak in
+      // Assert: nobody else's details leak in
       const description = requestPayload().variables.theme;
-      expect(description).not.toContain("necklace");
-      expect(description).not.toContain("Thy");
-      expect(description).not.toContain("windmill");
+      expect(description).toBe(themePrompts.foodtruck.describe("Lasagne"));
     });
 
     it("sends no blobs for themes without a context image", async () => {
