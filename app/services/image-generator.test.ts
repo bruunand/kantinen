@@ -338,20 +338,8 @@ describe("generateImageForMeal", () => {
       }
     );
 
-    it("moves the scene to Thy with a windmill when Flemming is the photo", async () => {
-      // Arrange: Flemming is the only photo on disk
-      vi.mocked(readdir).mockResolvedValue(["flemming.png"] as never);
-
-      // Act: generate a food truck image
-      await generateImageForMeal("key", "Lasagne", "foodtruck", MEAL_DATE);
-
-      // Assert: the scene asks for Thy and a windmill
-      const description = requestPayload().variables.theme;
-      expect(description).toContain("Thy, Denmark");
-      expect(description).toContain("windmill");
-    });
-
     it.each([
+      ["Flemming", "flemming.png", "Omani dhow is placed on a shelf"],
       ["Mygind", "mygind.jpg", "painting of a mountain bike"],
       ["Jarlund", "jarlund.jpg", "crushed Monster Mango Loco energy drink can"],
       ["Balslev", "balslev.jpg", "rubber duck"],
