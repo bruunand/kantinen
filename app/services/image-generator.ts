@@ -20,11 +20,12 @@ const CONTEXT_IMAGE_TYPES: Record<string, string> = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-// Details that belong to the person rather than the scene, so they follow them
-// into every theme. Keyed by file name without extension so a photo can switch
-// between jpg and png without losing them.
+// Tied to the person rather than a theme, so they follow them into every theme
+// that uses their photo. Keyed by file name without extension so a photo can
+// switch between jpg and png without losing them.
 const CONTEXT_PERSON_DETAILS: Record<string, string> = {
   volden: "The person in this photo is wearing a Christian cross necklace",
+  flemming: "The scene is set in Thy, Denmark, with a windmill in the background",
 };
 const FOOD_TRUCK_EXPRESSIONS = [
   "warm and friendly, smiling genuinely",
