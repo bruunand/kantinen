@@ -324,6 +324,33 @@ describe("generateImageForMeal", () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it.each(["volden.jpg", "volden.png"])(
+      "gives Volden a cross necklace when the photo is %s",
+      async (photo) => {
+        // Arrange: Volden is the only photo on disk
+        vi.mocked(readdir).mockResolvedValue([photo] as never);
+
+        // Act: generate a food truck image
+        await generateImageForMeal("key", "Lasagne", "foodtruck", MEAL_DATE);
+
+        // Assert: the scene asks for the necklace
+        expect(requestPayload().variables.theme).toContain(
+          "Christian cross necklace"
+        );
+      }
+    );
+
+    it("gives nobody else a cross necklace", async () => {
+      // Arrange: someone other than Volden is the only photo on disk
+      vi.mocked(readdir).mockResolvedValue(["dario.jpg"] as never);
+
+      // Act: generate a food truck image
+      await generateImageForMeal("key", "Lasagne", "foodtruck", MEAL_DATE);
+
+      // Assert: the scene leaves the necklace out
+      expect(requestPayload().variables.theme).not.toContain("necklace");
+    });
+
     it("sends no blobs for themes without a context image", async () => {
       // Arrange: prison does not use a context image
       // (mocks are set up in beforeEach)
