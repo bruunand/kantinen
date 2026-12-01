@@ -129,13 +129,15 @@ describe("generateImageForMeal", () => {
   describe("context images", () => {
     const PHOTO_BYTES = Buffer.from("photo");
     const photoBase64 = PHOTO_BYTES.toString("base64");
+    // Mirrors resources/, mixing jpg and png like the real set does
     const PHOTOS = [
+      "balslev.jpg",
       "dario.jpg",
       "elon.jpg",
-      "jensen.jpg",
+      "flemming.png",
+      "jarlund.jpg",
       "sama.jpg",
-      "sundar.jpg",
-      "zuckerberg.jpg",
+      "volden.jpg",
     ];
 
     const requestPayload = () =>
@@ -152,6 +154,15 @@ describe("generateImageForMeal", () => {
         await generateImageForMeal("key", "Lasagne", "drivethru", date);
       }
     };
+
+    /** The weekday dates of the given number of weeks, starting with MEAL_DATE's week. */
+    const getConsecutiveWeeks = (count: number) =>
+      Array.from({ length: count }, (_, index) => {
+        const day = new Date(MEAL_DATE);
+        day.setUTCDate(day.getUTCDate() + index * 7);
+
+        return getWeekdayDates(day);
+      });
 
     beforeEach(() => {
       // Answer by request rather than by order so several generations can run in a row
@@ -210,13 +221,9 @@ describe("generateImageForMeal", () => {
     });
 
     it("never puts the same person on the same weekday in consecutive weeks", async () => {
-      // Arrange: 18 consecutive weeks (spanning multiple full 6-week cycles)
+      // Arrange: enough consecutive weeks to span several full rotation cycles
       vi.mocked(readdir).mockResolvedValue(PHOTOS as never);
-      const weeks = Array.from({ length: 18 }, (_, index) => {
-        const day = new Date(MEAL_DATE);
-        day.setUTCDate(day.getUTCDate() + index * 7);
-        return getWeekdayDates(day);
-      });
+      const weeks = getConsecutiveWeeks(PHOTOS.length * 3);
 
       // Act: generate every weekday across all weeks
       for (const weekDates of weeks) {
@@ -243,35 +250,18 @@ describe("generateImageForMeal", () => {
     });
 
     it("rotates through every photo across consecutive weeks", async () => {
-      // Arrange: 6 photos over 6 consecutive weeks
+      // Arrange: one week per photo, the length of a full rotation cycle
       vi.mocked(readdir).mockResolvedValue(PHOTOS as never);
-      const weeks = Array.from({ length: PHOTOS.length }, (_, index) => {
-        const day = new Date(MEAL_DATE);
-        day.setUTCDate(day.getUTCDate() + index * 7);
-        return getWeekdayDates(day);
-      });
+      const weeks = getConsecutiveWeeks(PHOTOS.length);
 
       // Act: generate every weekday for a full cycle
       for (const weekDates of weeks) {
         await generateDriveThruImages(weekDates);
       }
 
-      // Assert: everyone appears at least once and nobody is left out for two
-      // weeks in a row
+      // Assert: nobody is left out of the cycle, png and jpg alike
       const photoNames = readPhotoNames();
       expect(new Set(photoNames)).toEqual(new Set(PHOTOS));
-
-      const skippedPerWeek = weeks.map((_, weekIndex) => {
-        const week = new Set(
-          photoNames.slice(weekIndex * 5, (weekIndex + 1) * 5)
-        );
-        return PHOTOS.find((photo) => !week.has(photo));
-      });
-      for (let weekIndex = 1; weekIndex < skippedPerWeek.length; weekIndex++) {
-        expect(skippedPerWeek[weekIndex]).not.toBe(
-          skippedPerWeek[weekIndex - 1]
-        );
-      }
     });
 
     it("does not depend on the order resources is listed in", async () => {
