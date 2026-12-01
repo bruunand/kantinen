@@ -20,6 +20,12 @@ const CONTEXT_IMAGE_TYPES: Record<string, string> = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
+// Details that belong to the person rather than the scene, so they follow them
+// into every theme. Keyed by file name without extension so a photo can switch
+// between jpg and png without losing them.
+const CONTEXT_PERSON_DETAILS: Record<string, string> = {
+  volden: "The person in this photo is wearing a Christian cross necklace",
+};
 const FOOD_TRUCK_EXPRESSIONS = [
   "warm and friendly, smiling genuinely",
   "cheerful and upbeat, beaming with a big smile",
@@ -82,9 +88,14 @@ export const generateImageForMeal = async (
     throw new Error(`Unsupported theme: ${theme}`);
   }
 
-  const themeDescription = themePrompt.describe(meal);
-  const contextImages = themePrompt.usesContextImage
-    ? [await readContextImageForDate(date)]
+  // The photo is picked first because the person in it can add to the description
+  const contextImageName = themePrompt.usesContextImage
+    ? await pickContextImageNameForDate(date)
+    : null;
+
+  const themeDescription = describeScene(themePrompt, meal, contextImageName);
+  const contextImages = contextImageName
+    ? [await readContextImageAsDataUrl(contextImageName)]
     : [];
 
   console.log("Generating image with Corax", {
@@ -116,11 +127,27 @@ const coraxFetch = async (path: string, init: RequestInit = {}) => {
   return response;
 };
 
+/** The theme's scene, followed by any details that belong to the person in the photo. */
+const describeScene = (
+  themePrompt: ThemePrompt,
+  meal: string,
+  contextImageName: string | null
+): string => {
+  const sceneDescription = themePrompt.describe(meal);
+  const personDetails = contextImageName
+    ? CONTEXT_PERSON_DETAILS[path.parse(contextImageName).name]
+    : undefined;
+
+  return personDetails
+    ? `${sceneDescription}. ${personDetails}`
+    : sceneDescription;
+};
+
 /**
- * Reads the date's photo from resources/ and returns it as a data URL, the format
- * Corax accepts for blobs. Listed per call so dropping in a photo needs no code change.
+ * Picks the file name of the date's photo in resources/. Listed per call so
+ * dropping in a photo needs no code change.
  */
-const readContextImageForDate = async (date: Date): Promise<string> => {
+const pickContextImageNameForDate = async (date: Date): Promise<string> => {
   const fileNames = await readdir(CONTEXT_IMAGE_DIR);
   const imageNames = fileNames.filter((name) =>
     Boolean(getImageMimeType(name))
@@ -129,7 +156,11 @@ const readContextImageForDate = async (date: Date): Promise<string> => {
     throw new Error(`No context images found in ${CONTEXT_IMAGE_DIR}`);
   }
 
-  const fileName = pickContextImageForDate(imageNames, date);
+  return pickContextImageForDate(imageNames, date);
+};
+
+/** Reads a photo from resources/ as a data URL, the format Corax accepts for blobs. */
+const readContextImageAsDataUrl = async (fileName: string): Promise<string> => {
   const image = await readFile(path.join(CONTEXT_IMAGE_DIR, fileName));
 
   return `data:${getImageMimeType(fileName)};base64,${image.toString("base64")}`;
