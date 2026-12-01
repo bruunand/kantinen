@@ -340,15 +340,31 @@ describe("generateImageForMeal", () => {
       }
     );
 
-    it("gives nobody else a cross necklace", async () => {
-      // Arrange: someone other than Volden is the only photo on disk
+    it("moves the scene to Thy with a windmill when Flemming is the photo", async () => {
+      // Arrange: Flemming is the only photo on disk
+      vi.mocked(readdir).mockResolvedValue(["flemming.png"] as never);
+
+      // Act: generate a food truck image
+      await generateImageForMeal("key", "Lasagne", "foodtruck", MEAL_DATE);
+
+      // Assert: the scene asks for Thy and a windmill
+      const description = requestPayload().variables.theme;
+      expect(description).toContain("Thy, Denmark");
+      expect(description).toContain("windmill");
+    });
+
+    it("adds no person details for anyone else", async () => {
+      // Arrange: someone without person details is the only photo on disk
       vi.mocked(readdir).mockResolvedValue(["dario.jpg"] as never);
 
       // Act: generate a food truck image
       await generateImageForMeal("key", "Lasagne", "foodtruck", MEAL_DATE);
 
-      // Assert: the scene leaves the necklace out
-      expect(requestPayload().variables.theme).not.toContain("necklace");
+      // Assert: neither Volden's nor Flemming's details leak in
+      const description = requestPayload().variables.theme;
+      expect(description).not.toContain("necklace");
+      expect(description).not.toContain("Thy");
+      expect(description).not.toContain("windmill");
     });
 
     it("sends no blobs for themes without a context image", async () => {
