@@ -132,11 +132,9 @@ describe("generateImageForMeal", () => {
     // Mirrors resources/, mixing jpg and png like the real set does
     const PHOTOS = [
       "balslev.jpg",
-      "dario.jpg",
       "elon.jpg",
       "flemming.png",
       "jarlund.jpg",
-      "sama.jpg",
       "volden.jpg",
     ];
 
@@ -355,7 +353,7 @@ describe("generateImageForMeal", () => {
 
     it("adds no person details for anyone else", async () => {
       // Arrange: someone without person details is the only photo on disk
-      vi.mocked(readdir).mockResolvedValue(["dario.jpg"] as never);
+      vi.mocked(readdir).mockResolvedValue(["elon.jpg"] as never);
 
       // Act: generate a food truck image
       await generateImageForMeal("key", "Lasagne", "foodtruck", MEAL_DATE);
