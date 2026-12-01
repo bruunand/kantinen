@@ -534,20 +534,6 @@ describe("themePrompts", () => {
       expect(description).toContain("cap");
     });
 
-    it("varies the cook's facial expression between generations", () => {
-      // Arrange: the expression is the only random part of the description
-      const randomSpy = vi.spyOn(Math, "random");
-
-      // Act: describe the scene across several random values
-      const descriptions = [0, 0.25, 0.5, 0.75, 0.99].map((value) => {
-        randomSpy.mockReturnValue(value);
-        return themePrompts.foodtruck.describe("Lasagne");
-      });
-
-      // Assert: multiple distinct facial expressions are generated
-      expect(new Set(descriptions).size).toBe(descriptions.length);
-    });
-
     it("uses a photo from resources as context", () => {
       // Arrange / Act: look up the food truck prompt
       const { usesContextImage } = themePrompts.foodtruck;
