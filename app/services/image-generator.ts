@@ -27,20 +27,6 @@ const CONTEXT_PERSON_DETAILS: Record<string, string> = {
   volden: "The person in this photo is wearing a Christian cross necklace",
   flemming: "The scene is set in Thy, Denmark, with a windmill in the background",
 };
-const FOOD_TRUCK_EXPRESSIONS = [
-  "warm and friendly, smiling genuinely",
-  "cheerful and upbeat, beaming with a big smile",
-  "polite, offering a practiced customer-service smile",
-  "proud and welcoming, grinning warmly",
-  "relaxed and casual, giving a friendly slight grin",
-  "tired from a long shift, with a faint weary smile",
-  "busy and hurried, with a quick polite smile",
-  "slightly distracted by the order tickets, with a mild courteous smile",
-  "frazzled from the lunch rush, smiling nervously",
-  "awkward, flashing a tight customer-service smile",
-  "unenthusiastic and deadpan, with a flat stare",
-  "bored and checked out, with heavy eyelids",
-];
 
 const WEEKDAYS_PER_WEEK = 5;
 const MS_PER_WEEK = 7 * 24 * 60 * 60 * 1000;
@@ -62,7 +48,7 @@ export const themePrompts: Record<Theme, ThemePrompt> = {
   prison: { describe: () => "Prison cafeteria" },
   foodtruck: {
     describe: () =>
-      `Food truck serving hatch, the person in this photo is the cook handing out the dish, wearing an apron and a cap, looking ${pickRandom(FOOD_TRUCK_EXPRESSIONS)}`,
+      "Food truck serving hatch, the person in this photo is the cook handing out the dish, wearing an apron and a cap",
     usesContextImage: true,
   },
   sweatshop: { describe: () => "Code sweatshop, White Monster cans visible" },
@@ -331,6 +317,3 @@ const downloadFile = async (fileId: string) => {
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const pickRandom = <T>(items: T[]): T =>
-  items[Math.floor(Math.random() * items.length)];
