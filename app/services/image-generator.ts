@@ -2,7 +2,6 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { getWeekdayDates, getWeekdayIndex } from "./date";
 import { persistImageInCloud } from "./image-uploader";
-import { getMatchingEmojis } from "./meal-name";
 import { shuffleWithSeed } from "./random";
 import { Theme } from "./theme";
 import { getRequiredEnv } from "./variables";
@@ -21,10 +20,7 @@ const CONTEXT_IMAGE_TYPES: Record<string, string> = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-const BURGER_CHAINS = ["McDonald's", "Burger King"];
-const POULTRY_CHAIN = "KFC";
-const POULTRY_EMOJIS = ["🐔", "🦃"];
-const DRIVE_THRU_EXPRESSIONS = [
+const FOOD_TRUCK_EXPRESSIONS = [
   "warm and friendly, smiling genuinely",
   "cheerful and upbeat, beaming with a big smile",
   "polite, offering a practiced customer-service smile",
@@ -32,7 +28,7 @@ const DRIVE_THRU_EXPRESSIONS = [
   "relaxed and casual, giving a friendly slight grin",
   "tired from a long shift, with a faint weary smile",
   "busy and hurried, with a quick polite smile",
-  "slightly distracted by their earpiece, with a mild courteous smile",
+  "slightly distracted by the order tickets, with a mild courteous smile",
   "frazzled from the lunch rush, smiling nervously",
   "awkward, flashing a tight customer-service smile",
   "unenthusiastic and deadpan, with a flat stare",
@@ -57,13 +53,12 @@ interface ThemePrompt {
 export const themePrompts: Record<Theme, ThemePrompt> = {
   neutral: { describe: () => "Nordic minimalist restaurant" },
   prison: { describe: () => "Prison cafeteria" },
-  streetfood: { describe: () => "Busy evening street food market" },
-  sweatshop: { describe: () => "Code sweatshop, White Monster cans visible" },
-  drivethru: {
-    describe: (meal) =>
-      `${pickDriveThruChain(meal)} drive-thru window, the person in this photo is the employee handing out the dish, wearing a hat and an earpiece, looking ${pickRandom(DRIVE_THRU_EXPRESSIONS)}`,
+  foodtruck: {
+    describe: () =>
+      `Food truck serving hatch, the person in this photo is the cook handing out the dish, wearing an apron and a cap, looking ${pickRandom(FOOD_TRUCK_EXPRESSIONS)}`,
     usesContextImage: true,
   },
+  sweatshop: { describe: () => "Code sweatshop, White Monster cans visible" },
 };
 
 interface CoraxExecution {
@@ -304,18 +299,6 @@ const downloadFile = async (fileId: string) => {
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/**
- * KFC for any dish with chicken or turkey in it, even when the menu shows
- * another emoji (a chicken burger gets 🍔); other dishes go to a random burger chain.
- */
-const pickDriveThruChain = (meal: string): string => {
-  const isPoultry = getMatchingEmojis(meal).some((emoji) =>
-    POULTRY_EMOJIS.includes(emoji)
-  );
-
-  return isPoultry ? POULTRY_CHAIN : pickRandom(BURGER_CHAINS);
-};
 
 const pickRandom = <T>(items: T[]): T =>
   items[Math.floor(Math.random() * items.length)];
