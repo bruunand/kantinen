@@ -27,7 +27,7 @@ const CONTEXT_PERSON_DETAILS: Record<string, string> = {
   volden: "The person in this photo is wearing a Christian cross necklace",
   flemming: "The scene is set in Thy, Denmark, with a windmill in the background",
   mygind: "A painting of a mountain bike hangs on one of the food truck walls",
-  jarlund: "A crushed Mango Loco energy drink can lies in the food truck",
+  jarlund: "A crushed Monster Mango Loco energy drink can lies in the food truck",
   balslev: "A yellow rubber duck sits somewhere in the food truck",
 };
 

@@ -353,7 +353,7 @@ describe("generateImageForMeal", () => {
 
     it.each([
       ["Mygind", "mygind.jpg", "painting of a mountain bike"],
-      ["Jarlund", "jarlund.jpg", "crushed Mango Loco energy drink can"],
+      ["Jarlund", "jarlund.jpg", "crushed Monster Mango Loco energy drink can"],
       ["Balslev", "balslev.jpg", "rubber duck"],
     ])(
       "adds %s's prop to the scene when %s is the photo",
