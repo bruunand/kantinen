@@ -48,7 +48,7 @@ export const themePrompts: Record<Theme, ThemePrompt> = {
   prison: { describe: () => "Prison cafeteria" },
   foodtruck: {
     describe: () =>
-      "Food truck serving hatch, the person in this photo is the cook handing out the dish, wearing an apron and a cap",
+      "Food truck serving hatch, the person in this photo is the cook handing out the dish, wearing an apron",
     usesContextImage: true,
   },
   sweatshop: { describe: () => "Code sweatshop, White Monster cans visible" },

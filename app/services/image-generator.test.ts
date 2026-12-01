@@ -525,13 +525,12 @@ describe("themePrompts", () => {
       }
     );
 
-    it("dresses the cook in an apron and a cap", () => {
+    it("dresses the cook in an apron", () => {
       // Arrange / Act: describe the food truck scene
       const description = themePrompts.foodtruck.describe("Lasagne");
 
-      // Assert: both props are asked for
+      // Assert: the apron is asked for
       expect(description).toContain("apron");
-      expect(description).toContain("cap");
     });
 
     it("uses a photo from resources as context", () => {
