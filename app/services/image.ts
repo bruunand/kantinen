@@ -34,7 +34,9 @@ const IMAGE_CACHE_VERSION = "v3.4-corax";
 
 // Bump a theme here to regenerate only its images (e.g. after changing just its
 // prompt). Themes without an entry keep their keys, so their images stay cached.
-const THEME_CACHE_VERSIONS: Partial<Record<Theme, number>> = {};
+const THEME_CACHE_VERSIONS: Partial<Record<Theme, number>> = {
+  foodtruck: 2,
+};
 
 export const getCacheKey = (date: Date, theme: Theme): string => {
   // Convert Date object into ISO Date string (no timestamp) (example: 2024-07-31)
