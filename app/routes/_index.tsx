@@ -170,6 +170,8 @@ export default function Index() {
               weekday: "long",
               day: "numeric",
               month: "long",
+              // Meal dates are UTC midnight, so the viewer's zone would shift them
+              timeZone: "UTC",
             })}
           </p>
           {nextDate ? (

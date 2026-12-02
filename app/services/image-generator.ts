@@ -254,12 +254,7 @@ const sharesAnyWeekday = (first: string[], second: string[]): boolean =>
 
 const getWeekNumber = (date: Date): number => {
   const [monday] = getWeekdayDates(date);
-  const mondayUtc = Date.UTC(
-    monday.getFullYear(),
-    monday.getMonth(),
-    monday.getDate()
-  );
-  return Math.round((mondayUtc - EPOCH_MONDAY_UTC) / MS_PER_WEEK);
+  return Math.round((monday.getTime() - EPOCH_MONDAY_UTC) / MS_PER_WEEK);
 };
 
 const positiveMod = (value: number, divisor: number): number =>

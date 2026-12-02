@@ -1,25 +1,42 @@
-export const getNextMealDate = () => {
-  let baseTime = new Date();
-  if (isPastLunch(baseTime)) {
-    baseTime.setUTCHours(baseTime.getHours() + 24);
+// Meal dates are calendar dates in Copenhagen, stored as UTC midnight. Keeping
+// them in UTC makes the date string, weekday and rendered label agree no matter
+// which time zone the server or browser runs in.
+
+const MEAL_TIME_ZONE = "Europe/Copenhagen";
+
+/**
+ * The date whose menu should be shown at the given moment: today until lunch
+ * is over, then the next day, skipping weekends.
+ */
+export const getNextMealDate = (now: Date = new Date()) => {
+  const copenhagenNow = getCopenhagenTime(now);
+  const mealDate = new Date(
+    Date.UTC(copenhagenNow.year, copenhagenNow.month - 1, copenhagenNow.day)
+  );
+
+  if (isPastLunch(copenhagenNow)) {
+    mealDate.setUTCDate(mealDate.getUTCDate() + 1);
   }
-  if (isWeekend(baseTime)) {
-    const daysToAdd = (8 - baseTime.getDay()) % 7 || 7; // Calculate days to add to reach next Monday
-    baseTime.setDate(baseTime.getDate() + daysToAdd);
+
+  if (isWeekend(mealDate)) {
+    const daysUntilMonday = (8 - mealDate.getUTCDay()) % 7;
+    mealDate.setUTCDate(mealDate.getUTCDate() + daysUntilMonday);
   }
-  return baseTime;
+
+  return mealDate;
 };
 
 // Position of the date in its week, Monday being 0
-export const getWeekdayIndex = (date: Date) => (date.getDay() + 6) % 7;
+export const getWeekdayIndex = (date: Date) => (date.getUTCDay() + 6) % 7;
 
 // Monday through Friday of the week containing the given date
 export const getWeekdayDates = (baseDate: Date): Date[] => {
   const monday = new Date(baseDate);
-  monday.setDate(monday.getDate() - getWeekdayIndex(monday));
+  monday.setUTCDate(monday.getUTCDate() - getWeekdayIndex(monday));
+
   return Array.from({ length: 5 }, (_, index) => {
     const day = new Date(monday);
-    day.setDate(monday.getDate() + index);
+    day.setUTCDate(monday.getUTCDate() + index);
     return day;
   });
 };
@@ -39,16 +56,43 @@ export const getMealDateFromParams = (request: Request) => {
   return { date: selected ?? defaultDate, defaultDate, weekDates };
 };
 
-const isPastLunch = (time: Date) => {
-  const hour = Number(
-    time.toLocaleTimeString("da-DK", {
-      hour: "numeric",
-      timeZone: "Europe/Copenhagen",
-    })
-  );
-  return hour > 12 || (hour === 12 && time.getMinutes() >= 30);
+interface CopenhagenTime {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+}
+
+const copenhagenFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: MEAL_TIME_ZONE,
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "numeric",
+  minute: "numeric",
+  // Without h23, midnight can come out as hour 24
+  hourCycle: "h23",
+});
+
+const getCopenhagenTime = (time: Date): CopenhagenTime => {
+  const parts = copenhagenFormatter.formatToParts(time);
+  const getPart = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value);
+
+  return {
+    year: getPart("year"),
+    month: getPart("month"),
+    day: getPart("day"),
+    hour: getPart("hour"),
+    minute: getPart("minute"),
+  };
 };
 
-const isWeekend = (time: Date) => {
-  return time.getDay() === 0 || time.getDay() === 6;
+const isPastLunch = ({ hour, minute }: CopenhagenTime) =>
+  hour > 12 || (hour === 12 && minute >= 30);
+
+const isWeekend = (date: Date) => {
+  const weekday = date.getUTCDay();
+  return weekday === 0 || weekday === 6;
 };
