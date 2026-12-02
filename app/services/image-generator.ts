@@ -1,6 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
-import { getWeekdayDates, getWeekdayIndex } from "./date";
+import { getWeekdayDates, getWeekdayIndex, isChristmasSeason } from "./date";
 import { persistImageInCloud } from "./image-uploader";
 import { shuffleWithSeed } from "./random";
 import { Theme } from "./theme";
@@ -31,6 +31,11 @@ const CONTEXT_PERSON_DETAILS: Record<string, string> = {
   balslev: "A yellow rubber duck sits somewhere in the food truck",
   ivik: "A large map of Greenland hangs on the food truck wall behind the person",
 };
+
+// Appended to every theme rather than written into each, so a new theme cannot
+// forget it
+const CHRISTMAS_DETAILS =
+  "It is Christmas season, so the scene has Christmas decorations such as a Christmas tree, string lights and red-and-white elf hats";
 
 const WEEKDAYS_PER_WEEK = 5;
 const MS_PER_WEEK = 7 * 24 * 60 * 60 * 1000;
@@ -84,7 +89,12 @@ export const generateImageForMeal = async (
     ? await pickContextImageNameForDate(date)
     : null;
 
-  const themeDescription = describeScene(themePrompt, meal, contextImageName);
+  const themeDescription = describeScene(
+    themePrompt,
+    meal,
+    contextImageName,
+    date
+  );
   const contextImages = contextImageName
     ? [await readContextImageAsDataUrl(contextImageName)]
     : [];
@@ -118,20 +128,27 @@ const coraxFetch = async (path: string, init: RequestInit = {}) => {
   return response;
 };
 
-/** The theme's scene, followed by any details that belong to the person in the photo. */
+/**
+ * The theme's scene, followed by any details that belong to the person in the
+ * photo and, in December up to Christmas Eve, a festive touch.
+ */
 const describeScene = (
   themePrompt: ThemePrompt,
   meal: string,
-  contextImageName: string | null
+  contextImageName: string | null,
+  date: Date
 ): string => {
   const sceneDescription = themePrompt.describe(meal);
   const personDetails = contextImageName
     ? CONTEXT_PERSON_DETAILS[path.parse(contextImageName).name]
     : undefined;
+  const seasonalDetails = isChristmasSeason(date)
+    ? CHRISTMAS_DETAILS
+    : undefined;
 
-  return personDetails
-    ? `${sceneDescription}. ${personDetails}`
-    : sceneDescription;
+  return [sceneDescription, personDetails, seasonalDetails]
+    .filter(Boolean)
+    .join(". ");
 };
 
 /**
@@ -199,7 +216,8 @@ const getWeekPhotoLineup = (
   const collisionFreeIndex = offsets
     .slice(0, count - 1)
     .findIndex(
-      (offset) => !sharesAnyWeekday(lineupForOffset(order, offset), previousWeek)
+      (offset) =>
+        !sharesAnyWeekday(lineupForOffset(order, offset), previousWeek)
     );
 
   if (collisionFreeIndex !== -1) {

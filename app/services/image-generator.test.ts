@@ -385,6 +385,74 @@ describe("generateImageForMeal", () => {
     });
   });
 
+  describe("Christmas", () => {
+    // A Tuesday in December before Christmas Eve, and the Friday after it
+    const CHRISTMAS_DATE = new Date("2026-12-15T00:00:00Z");
+    const AFTER_CHRISTMAS_DATE = new Date("2026-12-25T00:00:00Z");
+    const themeIds = Themes.map((theme) => theme.id);
+
+    const sentDescription = () =>
+      JSON.parse(fetchMock.mock.calls[0][1]?.body as string).payload.variables
+        .theme as string;
+
+    beforeEach(() => {
+      fetchMock.mockImplementation(async (input, init) => {
+        if (init?.method === "POST") {
+          return startedResponse();
+        }
+
+        return String(input).endsWith("/content")
+          ? imageResponse()
+          : successResponse();
+      });
+
+      // The food truck theme needs a photo on disk
+      vi.mocked(readdir).mockResolvedValue(["bjarne.jpg"] as never);
+      vi.mocked(readFile).mockResolvedValue(Buffer.from("photo") as never);
+    });
+
+    it.each(themeIds)(
+      "adds Christmas to the %s theme in December",
+      async (theme) => {
+        // Arrange: a date between 1 and 24 December
+        const date = CHRISTMAS_DATE;
+
+        // Act: generate an image for the theme
+        await generateImageForMeal("key", "Lasagne", theme, date);
+
+        // Assert: the scene asks for Christmas decorations
+        expect(sentDescription()).toContain("Christmas");
+      }
+    );
+
+    it.each(themeIds)(
+      "leaves Christmas out of the %s theme after Christmas Eve",
+      async (theme) => {
+        // Arrange: Christmas Day, after the season has ended
+        const date = AFTER_CHRISTMAS_DATE;
+
+        // Act: generate an image for the theme
+        await generateImageForMeal("key", "Lasagne", theme, date);
+
+        // Assert: the scene has no Christmas in it
+        expect(sentDescription()).not.toContain("Christmas");
+      }
+    );
+
+    it("keeps the person's prop alongside the Christmas decorations", async () => {
+      // Arrange: Ivik is the only photo on disk in December
+      vi.mocked(readdir).mockResolvedValue(["ivik.jpg"] as never);
+
+      // Act: generate a food truck image
+      await generateImageForMeal("key", "Lasagne", "foodtruck", CHRISTMAS_DATE);
+
+      // Assert: both the map and Christmas are asked for
+      const description = sentDescription();
+      expect(description).toContain("map of Greenland");
+      expect(description).toContain("Christmas");
+    });
+  });
+
   describe("polling", () => {
     it("keeps polling while the execution is running", async () => {
       // Arrange
