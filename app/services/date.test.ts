@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { getNextMealDate, getWeekdayDates, toDateString } from "./date";
+import {
+  getNextMealDate,
+  getWeekdayDates,
+  isChristmasSeason,
+  toDateString,
+} from "./date";
 
 describe("getNextMealDate", () => {
   it("keeps today's date just after midnight in Copenhagen", () => {
@@ -97,4 +102,34 @@ describe("getWeekdayDates", () => {
       "2026-12-04",
     ]);
   });
+});
+
+describe("isChristmasSeason", () => {
+  it.each(["2026-12-01", "2026-12-15", "2026-12-24"])(
+    "is Christmas on %s",
+    (dateString) => {
+      // Arrange: a meal date between 1 and 24 December
+      const date = new Date(dateString);
+
+      // Act: check the season
+      const result = isChristmasSeason(date);
+
+      // Assert: it is Christmas
+      expect(result).toBe(true);
+    }
+  );
+
+  it.each(["2026-11-30", "2026-12-25", "2026-12-31", "2026-01-15"])(
+    "is not Christmas on %s",
+    (dateString) => {
+      // Arrange: a meal date outside 1 to 24 December
+      const date = new Date(dateString);
+
+      // Act: check the season
+      const result = isChristmasSeason(date);
+
+      // Assert: it is not Christmas
+      expect(result).toBe(false);
+    }
+  );
 });

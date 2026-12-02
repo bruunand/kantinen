@@ -41,6 +41,13 @@ export const getWeekdayDates = (baseDate: Date): Date[] => {
   });
 };
 
+/** Whether the meal date falls in the run-up to Christmas, 1 to 24 December. */
+export const isChristmasSeason = (date: Date) => {
+  const isDecember = date.getUTCMonth() === 11;
+
+  return isDecember && date.getUTCDate() <= 24;
+};
+
 export const toDateString = (date: Date) => date.toISOString().split("T")[0];
 
 // Resolves the meal date from the "date" search param, clamped to the
