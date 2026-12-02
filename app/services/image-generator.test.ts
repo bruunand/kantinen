@@ -133,6 +133,7 @@ describe("generateImageForMeal", () => {
     const PHOTOS = [
       "balslev.jpg",
       "flemming.png",
+      "ivik.jpg",
       "jarlund.jpg",
       "mygind.jpg",
       "volden.jpg",
@@ -343,6 +344,7 @@ describe("generateImageForMeal", () => {
       ["Mygind", "mygind.jpg", "painting of a mountain bike"],
       ["Jarlund", "jarlund.jpg", "crushed Monster Mango Loco energy drink can"],
       ["Balslev", "balslev.jpg", "rubber duck"],
+      ["Ivik", "ivik.jpg", "map of Greenland"],
     ])(
       "adds %s's prop to the scene when %s is the photo",
       async (_person, photo, prop) => {

@@ -29,6 +29,7 @@ const CONTEXT_PERSON_DETAILS: Record<string, string> = {
   mygind: "A painting of a mountain bike hangs on one of the food truck walls",
   jarlund: "A crushed Monster Mango Loco energy drink can lies in the food truck",
   balslev: "A yellow rubber duck sits somewhere in the food truck",
+  ivik: "A large map of Greenland hangs on the food truck wall behind the person",
 };
 
 const WEEKDAYS_PER_WEEK = 5;
