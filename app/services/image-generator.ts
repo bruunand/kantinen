@@ -1,8 +1,4 @@
-import {
-  getContextPersonDetails,
-  pickContextImageNameForDate,
-  readContextImageAsDataUrl,
-} from "./context-photo";
+import { getContextPhotoForDate } from "./context-photo";
 import { isChristmasSeason } from "./date";
 import { recordGeneratedImage } from "./image";
 import { persistImageInCloud } from "./image-uploader";
@@ -64,20 +60,17 @@ export const generateImageForMeal = async (
     throw new Error(`Unsupported theme: ${theme}`);
   }
 
-  // The photo is picked first because the person in it can add to the description
-  const contextImageName = themePrompt.usesContextImage
-    ? await pickContextImageNameForDate(date)
+  const contextPhoto = themePrompt.usesContextImage
+    ? await getContextPhotoForDate(date)
     : null;
 
   const themeDescription = describeScene(
     themePrompt,
     meal,
-    contextImageName,
+    contextPhoto?.personDetails,
     date
   );
-  const contextImages = contextImageName
-    ? [await readContextImageAsDataUrl(contextImageName)]
-    : [];
+  const contextImages = contextPhoto ? [contextPhoto.dataUrl] : [];
 
   console.log("Generating image with Corax", {
     key,
@@ -101,12 +94,12 @@ const coraxFetch = async (
   init: RequestInit = {},
   timeoutMs = API_REQUEST_TIMEOUT_MS
 ) => {
+  const headers = new Headers(init.headers);
+  headers.set("X-API-Key", getRequiredEnv("CORAX_API_KEY"));
+
   const response = await fetch(`${CORAX_API_URL}${endpoint}`, {
     ...init,
-    headers: {
-      ...init.headers,
-      "X-API-Key": getRequiredEnv("CORAX_API_KEY"),
-    },
+    headers,
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {
@@ -123,13 +116,10 @@ const coraxFetch = async (
 const describeScene = (
   themePrompt: ThemePrompt,
   meal: string,
-  contextImageName: string | null,
+  personDetails: string | undefined,
   date: Date
 ): string => {
   const sceneDescription = themePrompt.describe(meal);
-  const personDetails = contextImageName
-    ? getContextPersonDetails(contextImageName)
-    : undefined;
   const seasonalDetails = isChristmasSeason(date)
     ? CHRISTMAS_DETAILS
     : undefined;
@@ -159,7 +149,12 @@ const startExecution = async (
     }
   );
 
-  return (await response.json()) as CoraxExecution;
+  const execution = (await response.json()) as Partial<CoraxExecution>;
+  if (!execution.id) {
+    throw new Error("Corax execution response did not include an id");
+  }
+
+  return execution as CoraxExecution;
 };
 
 /** Polls the execution until it succeeds and returns the id of the generated file. */

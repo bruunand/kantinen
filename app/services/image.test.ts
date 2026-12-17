@@ -191,4 +191,50 @@ describe("getAvailableImages", () => {
 
     expect(images).toEqual([]);
   });
+
+  it("expires partial days after 15 minutes and falls back to stale cache if reload fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(getPersistedImagesForDates)
+      .mockResolvedValueOnce([
+        {
+          cacheKey: getCacheKey(currentWeekDate, "neutral"),
+          url: "https://cdn/neutral.png",
+        },
+      ])
+      .mockRejectedValueOnce(new Error("transient db error"));
+
+    expect(await getAvailableImages(currentWeekDate)).toEqual([
+      { theme: "neutral", url: "https://cdn/neutral.png" },
+    ]);
+
+    vi.advanceTimersByTime(16 * 60 * 1000);
+    expect(await getAvailableImages(currentWeekDate)).toEqual([
+      { theme: "neutral", url: "https://cdn/neutral.png" },
+    ]);
+    expect(getPersistedImagesForDates).toHaveBeenCalledTimes(2);
+  });
+
+  it("still returns fetched images when a write races with a cold window load", async () => {
+    let resolveLoad!: (
+      rows: Array<{ cacheKey: string; url: string }>
+    ) => void;
+    vi.mocked(getPersistedImagesForDates).mockImplementationOnce(
+      () => new Promise((resolve) => (resolveLoad = resolve))
+    );
+    vi.mocked(savePersistedImage).mockResolvedValue();
+
+    const loadPromise = getAvailableImages(currentWeekDate);
+    await recordGeneratedImage(nextWeekDate, "prison", "https://cdn/next.png");
+
+    resolveLoad([
+      {
+        cacheKey: getCacheKey(currentWeekDate, "neutral"),
+        url: "https://cdn/neutral.png",
+      },
+    ]);
+
+    expect(await loadPromise).toEqual([
+      { theme: "neutral", url: "https://cdn/neutral.png" },
+    ]);
+  });
 });

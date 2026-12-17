@@ -4,6 +4,7 @@ import { getRequiredEnv } from "./variables";
 
 // Firebase ID tokens expire after 1 hour
 const TOKEN_CACHE_TTL_MS = 50 * 60 * 1000;
+const TOKEN_CACHE_KEY = "kanpla-token";
 const REQUEST_TIMEOUT_MS = 15_000;
 
 // Public Firebase web key, taken from Kanpla's web app bundle
@@ -29,14 +30,15 @@ export const clearKanplaTokenCache = (): void => {
 export const fetchWeekMenuFromKanpla = async (
   weekKey: string
 ): Promise<KanplaWeekMenu> => {
-  const response = await requestWeekMenu(weekKey);
+  let { response, token } = await requestWeekMenu(weekKey);
+
   if (response.status === 401) {
-    tokenCache.delete("kanpla-token");
-    const retryResponse = await requestWeekMenu(weekKey);
-    if (!retryResponse.ok) {
-      throw new Error(`Could not fetch menu: ${retryResponse.status}`);
+    await response.body?.cancel();
+    // Only evict if another concurrent request hasn't already refreshed it
+    if (tokenCache.get(TOKEN_CACHE_KEY) === token) {
+      tokenCache.delete(TOKEN_CACHE_KEY);
     }
-    return (await retryResponse.json()) as KanplaWeekMenu;
+    ({ response } = await requestWeekMenu(weekKey));
   }
 
   if (!response.ok) {
@@ -45,11 +47,14 @@ export const fetchWeekMenuFromKanpla = async (
   return (await response.json()) as KanplaWeekMenu;
 };
 
-const requestWeekMenu = async (weekKey: string): Promise<Response> =>
-  fetch(KANPLA_MENU_URL, {
+const requestWeekMenu = async (
+  weekKey: string
+): Promise<{ response: Response; token: string }> => {
+  const token = await getKanplaToken();
+  const response = await fetch(KANPLA_MENU_URL, {
     method: "POST",
     headers: {
-      authorization: `Bearer ${await getKanplaToken()}`,
+      authorization: `Bearer ${token}`,
       "content-type": "application/json",
     },
     body: JSON.stringify({
@@ -59,8 +64,11 @@ const requestWeekMenu = async (weekKey: string): Promise<Response> =>
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
+  return { response, token };
+};
+
 const getKanplaToken = () =>
-  tokenCache.getOrFetch("kanpla-token", TOKEN_CACHE_TTL_MS, async () => {
+  tokenCache.getOrFetch(TOKEN_CACHE_KEY, TOKEN_CACHE_TTL_MS, async () => {
     const response = await fetch(
       `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${KANPLA_FIREBASE_KEY}`,
       {
@@ -77,5 +85,10 @@ const getKanplaToken = () =>
     if (!response.ok) {
       throw new Error(`Could not log in to Kanpla: ${response.status}`);
     }
-    return ((await response.json()) as { idToken: string }).idToken;
+
+    const body = (await response.json()) as { idToken?: unknown };
+    if (typeof body.idToken !== "string" || !body.idToken) {
+      throw new Error("Kanpla login response did not include an idToken");
+    }
+    return body.idToken;
   });

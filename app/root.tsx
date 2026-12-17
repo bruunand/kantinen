@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   isRouteErrorResponse,
   Links,
@@ -16,7 +17,7 @@ export const links: Route.LinksFunction = () => [
   },
 ];
 
-export default function App() {
+export function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="da">
       <head>
@@ -26,12 +27,16 @@ export default function App() {
         <Links />
       </head>
       <body>
-        <Outlet />
+        {children}
         <ScrollRestoration />
         <Scripts />
       </body>
     </html>
   );
+}
+
+export default function App() {
+  return <Outlet />;
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
@@ -40,19 +45,9 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
     : "Kunne ikke indlæse menuen lige nu.";
 
   return (
-    <html lang="da">
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Kantinen - CWO Huset</title>
-        <Links />
-      </head>
-      <body>
-        <main className="centerWrapper">
-          <p className="meal mainCourse">{message}</p>
-        </main>
-        <Scripts />
-      </body>
-    </html>
+    <main className="centerWrapper">
+      <title>Kantinen - CWO Huset</title>
+      <p className="meal">{message}</p>
+    </main>
   );
 }

@@ -1,6 +1,6 @@
 import type { MenuProduct } from "~/db/schema";
 import { createTtlCache } from "./cache";
-import { getNextMealDate, getWeekdayDates, toDateString } from "./date";
+import { getNextMealDate, getWeekMonday, toDateString } from "./date";
 import {
   clearKanplaTokenCache,
   fetchWeekMenuFromKanpla,
@@ -42,8 +42,7 @@ const getTodaysMenu = async (
   mealTime: Date
 ): Promise<MenuProduct[] | undefined> => {
   const dateString = toDateString(mealTime);
-  const weekMonday = getWeekdayDates(mealTime)[0]!;
-  const weekKey = toDateString(weekMonday);
+  const weekKey = toDateString(getWeekMonday(mealTime));
 
   const cachedWeek = weekMenuCache.get(weekKey);
   if (cachedWeek) {

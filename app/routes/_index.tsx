@@ -17,6 +17,14 @@ import {
 } from "~/services/theme";
 import type { Route } from "./+types/_index";
 
+// Meal dates are UTC midnight, so formatting in UTC keeps the label aligned
+const MEAL_DATE_FORMATTER = new Intl.DateTimeFormat("da-DK", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  timeZone: "UTC",
+});
+
 /** Page title, plus a link preview showing the same image as the page itself. */
 export const meta = ({ loaderData }: Route.MetaArgs) => {
   const title = { title: "Kantinen - CWO Huset" };
@@ -116,6 +124,7 @@ export default function Index({ loaderData }: Route.ComponentProps) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         event.defaultPrevented ||
+        event.repeat ||
         event.metaKey ||
         event.ctrlKey ||
         event.altKey
@@ -132,12 +141,16 @@ export default function Index({ loaderData }: Route.ComponentProps) {
       }
 
       if (event.key === "ArrowLeft" && previousDate) {
+        event.preventDefault();
         navigate(linkToDate(previousDate));
       } else if (event.key === "ArrowRight" && nextDate) {
+        event.preventDefault();
         navigate(linkToDate(nextDate));
       } else if (event.key === "ArrowUp" && previousTheme) {
+        event.preventDefault();
         navigate(linkToTheme(previousTheme));
       } else if (event.key === "ArrowDown" && nextTheme) {
+        event.preventDefault();
         navigate(linkToTheme(nextTheme));
       }
     };
@@ -156,13 +169,14 @@ export default function Index({ loaderData }: Route.ComponentProps) {
   return (
     <main>
       {themeOptions.length > 0 && (
-        <nav>
+        <nav aria-label="Temavalg">
           <Form>
             {date !== defaultDate && (
               <input type="hidden" name="date" value={date} />
             )}
             <select
               name="theme"
+              aria-label="Vælg tema"
               value={theme ?? ""}
               onChange={(event) => submit(event.currentTarget.form)}
             >
@@ -176,7 +190,7 @@ export default function Index({ loaderData }: Route.ComponentProps) {
         </nav>
       )}
       <div className="centerWrapper">
-        <div className="day-navigation">
+        <nav className="day-navigation" aria-label="Dagnavigation">
           {previousDate ? (
             <Link
               to={linkToDate(previousDate)}
@@ -187,17 +201,16 @@ export default function Index({ loaderData }: Route.ComponentProps) {
               ‹
             </Link>
           ) : (
-            <span className="day-nav-link day-nav-disabled">‹</span>
+            <span
+              className="day-nav-link day-nav-disabled"
+              aria-hidden="true"
+            >
+              ‹
+            </span>
           )}
-          <p className="meal-date">
-            {new Date(date).toLocaleDateString("da-DK", {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-              // Meal dates are UTC midnight, so the viewer's zone would shift them
-              timeZone: "UTC",
-            })}
-          </p>
+          <time dateTime={date} className="meal-date">
+            {MEAL_DATE_FORMATTER.format(new Date(date))}
+          </time>
           {nextDate ? (
             <Link
               to={linkToDate(nextDate)}
@@ -208,12 +221,20 @@ export default function Index({ loaderData }: Route.ComponentProps) {
               ›
             </Link>
           ) : (
-            <span className="day-nav-link day-nav-disabled">›</span>
+            <span
+              className="day-nav-link day-nav-disabled"
+              aria-hidden="true"
+            >
+              ›
+            </span>
           )}
-        </div>
+        </nav>
         <hr />
         {meals.map((meal, index) => (
-          <p key={index} className="meal mainCourse">
+          <p
+            key={`${meal.originalMealName ?? meal.text}-${index}`}
+            className="meal"
+          >
             {meal.text}
           </p>
         ))}

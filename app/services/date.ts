@@ -29,10 +29,16 @@ export const getNextMealDate = (now: Date = new Date()) => {
 // Position of the date in its week, Monday being 0
 export const getWeekdayIndex = (date: Date) => (date.getUTCDay() + 6) % 7;
 
-// Monday through Friday of the week containing the given date
-export const getWeekdayDates = (baseDate: Date): Date[] => {
+// Monday of the week containing the given date
+export const getWeekMonday = (baseDate: Date): Date => {
   const monday = new Date(baseDate);
   monday.setUTCDate(monday.getUTCDate() - getWeekdayIndex(monday));
+  return monday;
+};
+
+// Monday through Friday of the week containing the given date
+export const getWeekdayDates = (baseDate: Date): Date[] => {
+  const monday = getWeekMonday(baseDate);
 
   return Array.from({ length: 5 }, (_, index) => {
     const day = new Date(monday);
@@ -45,11 +51,11 @@ export const getWeekdayDates = (baseDate: Date): Date[] => {
 export const getCurrentAndNextWeekDates = (
   baseDate: Date = getNextMealDate()
 ): Date[] => {
-  const currentWeek = getWeekdayDates(baseDate);
-  const nextWeekMonday = new Date(currentWeek[0]!);
+  const monday = getWeekMonday(baseDate);
+  const nextWeekMonday = new Date(monday);
   nextWeekMonday.setUTCDate(nextWeekMonday.getUTCDate() + 7);
 
-  return [...currentWeek, ...getWeekdayDates(nextWeekMonday)];
+  return [...getWeekdayDates(monday), ...getWeekdayDates(nextWeekMonday)];
 };
 
 /** Whether the meal date falls in the run-up to Christmas, 1 to 24 December. */

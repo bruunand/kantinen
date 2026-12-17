@@ -1,6 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
-import { getWeekdayDates, getWeekdayIndex } from "./date";
+import { getWeekMonday, getWeekdayIndex } from "./date";
 import { shuffleWithSeed } from "./random";
 
 const CONTEXT_IMAGE_DIR = path.join(process.cwd(), "resources");
@@ -29,17 +29,18 @@ const MS_PER_WEEK = 7 * 24 * 60 * 60 * 1000;
 const EPOCH_MONDAY_UTC = Date.UTC(1970, 0, 5);
 const MAX_BOUNDARY_ATTEMPTS = 200;
 
-export const getContextPersonDetails = (
-  fileName: string
-): string | undefined => CONTEXT_PERSON_DETAILS[path.parse(fileName).name];
+export interface ContextPhoto {
+  dataUrl: string;
+  personDetails?: string;
+}
 
 /**
- * Picks the file name of the date's photo in resources/. Listed per call so
- * dropping in a photo needs no code change.
+ * Selects the date's photo from `resources/`, reads it as a data URL for Corax,
+ * and returns any person-specific prompt details associated with it.
  */
-export const pickContextImageNameForDate = async (
+export const getContextPhotoForDate = async (
   date: Date
-): Promise<string> => {
+): Promise<ContextPhoto> => {
   const fileNames = await readdir(CONTEXT_IMAGE_DIR);
   const imageNames = fileNames.filter((name) =>
     Boolean(getImageMimeType(name))
@@ -48,16 +49,17 @@ export const pickContextImageNameForDate = async (
     throw new Error(`No context images found in ${CONTEXT_IMAGE_DIR}`);
   }
 
-  return pickContextImageForDate(imageNames, date);
-};
+  const fileName = pickContextImageForDate(imageNames, date);
+  const mimeType = getImageMimeType(fileName);
+  if (!mimeType) {
+    throw new Error(`Unsupported context image type: ${fileName}`);
+  }
 
-/** Reads a photo from resources/ as a data URL, the format Corax accepts for blobs. */
-export const readContextImageAsDataUrl = async (
-  fileName: string
-): Promise<string> => {
   const image = await readFile(path.join(CONTEXT_IMAGE_DIR, fileName));
+  const dataUrl = `data:${mimeType};base64,${image.toString("base64")}`;
+  const personDetails = CONTEXT_PERSON_DETAILS[path.parse(fileName).name];
 
-  return `data:${getImageMimeType(fileName)};base64,${image.toString("base64")}`;
+  return { dataUrl, personDetails };
 };
 
 /**
@@ -71,7 +73,7 @@ const pickContextImageForDate = (imageNames: string[], date: Date): string => {
   const sortedNames = [...imageNames].sort();
   const lineup = getWeekPhotoLineup(sortedNames, getWeekNumber(date));
 
-  return lineup[getWeekdayIndex(date) % lineup.length]!;
+  return at(lineup, getWeekdayIndex(date) % lineup.length);
 };
 
 const getWeekPhotoLineup = (
@@ -90,13 +92,13 @@ const getWeekPhotoLineup = (
   // The last week of a cycle stays fixed so the next cycle only ever needs to
   // inspect one cycle back rather than recursing through history.
   if (weekInCycle === count - 1) {
-    return lineupForOffset(order, offsets[weekInCycle]!);
+    return lineupForOffset(order, at(offsets, weekInCycle));
   }
 
   const previousCycle = buildRawCycle(sortedNames, cycle - 1);
   const previousWeek = lineupForOffset(
     previousCycle.order,
-    previousCycle.offsets[count - 1]!
+    at(previousCycle.offsets, count - 1)
   );
 
   const collisionFreeIndex = offsets
@@ -107,17 +109,17 @@ const getWeekPhotoLineup = (
     );
 
   if (collisionFreeIndex !== -1) {
-    [offsets[0], offsets[collisionFreeIndex]] = [
-      offsets[collisionFreeIndex]!,
-      offsets[0]!,
-    ];
-    return lineupForOffset(order, offsets[weekInCycle]!);
+    const first = at(offsets, 0);
+    const chosen = at(offsets, collisionFreeIndex);
+    offsets[0] = chosen;
+    offsets[collisionFreeIndex] = first;
+    return lineupForOffset(order, at(offsets, weekInCycle));
   }
 
   // Fallback when every non-final cyclic shift collides with the previous week:
   // reshuffle week 0 to avoid both adjacent weeks.
   if (weekInCycle === 0) {
-    const nextWeek = lineupForOffset(order, offsets[1]!);
+    const nextWeek = lineupForOffset(order, at(offsets, 1));
     for (let attempt = 0; attempt < MAX_BOUNDARY_ATTEMPTS; attempt++) {
       const candidate = lineupForOffset(
         shuffleWithSeed(
@@ -135,7 +137,7 @@ const getWeekPhotoLineup = (
     }
   }
 
-  return lineupForOffset(order, offsets[weekInCycle]!);
+  return lineupForOffset(order, at(offsets, weekInCycle));
 };
 
 const buildRawCycle = (sortedNames: string[], cycle: number) => {
@@ -149,21 +151,26 @@ const buildRawCycle = (sortedNames: string[], cycle: number) => {
 };
 
 const lineupForOffset = (order: string[], offset: number): string[] =>
-  Array.from(
-    { length: WEEKDAYS_PER_WEEK },
-    (_, day) => order[(day + offset) % order.length]!
+  Array.from({ length: WEEKDAYS_PER_WEEK }, (_, day) =>
+    at(order, (day + offset) % order.length)
   );
 
 const sharesAnyWeekday = (first: string[], second: string[]): boolean =>
   first.some((photo, day) => photo === second[day]);
 
-const getWeekNumber = (date: Date): number => {
-  const monday = getWeekdayDates(date)[0]!;
-  return Math.round((monday.getTime() - EPOCH_MONDAY_UTC) / MS_PER_WEEK);
-};
+const getWeekNumber = (date: Date): number =>
+  Math.round((getWeekMonday(date).getTime() - EPOCH_MONDAY_UTC) / MS_PER_WEEK);
 
 const positiveMod = (value: number, divisor: number): number =>
   ((value % divisor) + divisor) % divisor;
 
 const getImageMimeType = (fileName: string): string | undefined =>
   CONTEXT_IMAGE_TYPES[path.extname(fileName).toLowerCase()];
+
+const at = <T>(items: readonly T[], index: number): T => {
+  const value = items[index];
+  if (value === undefined) {
+    throw new Error(`Index ${index} out of bounds for length ${items.length}`);
+  }
+  return value;
+};

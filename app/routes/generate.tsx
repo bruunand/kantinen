@@ -9,7 +9,7 @@ export const action = async ({ request }: Route.ActionArgs) => {
     return new Response("Unauthorized", { status: 401 });
   }
   if (!tokensMatch(authToken, getRequiredEnv("GENERATE_ENDPOINT_TOKEN"))) {
-    return new Response("Unauthorized", { status: 403 });
+    return new Response("Forbidden", { status: 403 });
   }
 
   const replaceExistingImages =

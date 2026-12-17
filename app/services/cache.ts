@@ -8,7 +8,6 @@ export interface TtlCache<T> {
   set: (key: string, value: T, ttlMs: number) => void;
   delete: (key: string) => void;
   clear: () => void;
-  pruneExpired: () => void;
   getOrFetch: (
     key: string,
     ttlMs: number,
@@ -82,16 +81,20 @@ export const createTtlCache = <T>(maxEntries = 100): TtlCache<T> => {
 
     const promise = fetcher()
       .then((value) => {
-        set(key, value, ttlMs);
+        if (inFlight.get(key) === promise) {
+          set(key, value, ttlMs);
+        }
         return value;
       })
       .finally(() => {
-        inFlight.delete(key);
+        if (inFlight.get(key) === promise) {
+          inFlight.delete(key);
+        }
       });
 
     inFlight.set(key, promise);
     return promise;
   };
 
-  return { get, set, delete: del, clear, pruneExpired, getOrFetch };
+  return { get, set, delete: del, clear, getOrFetch };
 };

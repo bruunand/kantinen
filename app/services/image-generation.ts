@@ -72,7 +72,9 @@ const generateImagesForDay = async (
   console.log("Generating images for meal", { meal, date, themes: Themes });
 
   return Promise.all(
-    Themes.map(({ id }) => generateImageForTheme(meal, date, id, replaceExisting))
+    Themes.map(({ id }) =>
+      generateImageForTheme(meal, date, id, replaceExisting)
+    )
   );
 };
 
@@ -84,28 +86,30 @@ const generateImageForTheme = async (
 ): Promise<ThemeOutcome> => {
   const key = getCacheKey(date, theme);
 
-  if (!replaceExisting) {
-    const persistedUrl = await getPersistedImageForKey(key);
-    if (persistedUrl) {
-      console.log("Image already exists in database, skipping", { key });
-      return "skipped";
-    }
-
-    const cloudinaryUrl = await findImageUrlInCloudinary(key).catch((error) => {
-      console.error("Could not check Cloudinary for existing image", {
-        key,
-        error,
-      });
-      return null;
-    });
-    if (cloudinaryUrl) {
-      console.log("Image found in Cloudinary, backfilling database", { key });
-      await recordGeneratedImage(date, theme, cloudinaryUrl);
-      return "backfilled";
-    }
-  }
-
   try {
+    if (!replaceExisting) {
+      const persistedUrl = await getPersistedImageForKey(key);
+      if (persistedUrl) {
+        console.log("Image already exists in database, skipping", { key });
+        return "skipped";
+      }
+
+      const cloudinaryUrl = await findImageUrlInCloudinary(key).catch(
+        (error) => {
+          console.error("Could not check Cloudinary for existing image", {
+            key,
+            error,
+          });
+          return null;
+        }
+      );
+      if (cloudinaryUrl) {
+        console.log("Image found in Cloudinary, backfilling database", { key });
+        await recordGeneratedImage(date, theme, cloudinaryUrl);
+        return "backfilled";
+      }
+    }
+
     await generateImageForMeal(key, meal, theme, date);
     return "generated";
   } catch (error) {

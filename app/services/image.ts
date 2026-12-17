@@ -23,14 +23,14 @@ interface CachedDayImages {
 }
 
 const weekImageCache = new Map<string, CachedDayImages>();
-let inFlightWindowLoad: Promise<void> | null = null;
+const inFlightWindowLoads = new Map<string, Promise<PersistedMealImage[]>>();
 // Incremented on every write so an older in-flight DB read cannot overwrite a
 // freshly recorded image with stale rows.
 let writeGeneration = 0;
 
 export const clearImageCache = (): void => {
   weekImageCache.clear();
-  inFlightWindowLoad = null;
+  inFlightWindowLoads.clear();
   writeGeneration = 0;
 };
 
@@ -51,8 +51,14 @@ export const getAvailableImages = async (date: Date): Promise<ThemeImage[]> => {
     }
 
     try {
-      await loadWindowCache(windowDates, windowDateStrings);
-      return weekImageCache.get(dateString)?.images ?? [];
+      const rows = await loadWindowCache(windowDates, windowDateStrings);
+      const refreshed = weekImageCache.get(dateString);
+      if (refreshed) {
+        return refreshed.images;
+      }
+      // A concurrent write skipped populating the cache; still serve the fetched rows
+      const rowsByKey = new Map(rows.map((row) => [row.cacheKey, row]));
+      return mapKeyMapToThemeImages(date, rowsByKey);
     } catch (error) {
       console.error("Could not load images for current/next week", {
         error,
@@ -117,23 +123,32 @@ export const recordGeneratedImage = async (
 const loadWindowCache = (
   windowDates: Date[],
   windowDateStrings: string[]
-): Promise<void> => {
-  if (inFlightWindowLoad) {
-    return inFlightWindowLoad;
+): Promise<PersistedMealImage[]> => {
+  const windowKey = windowDateStrings[0] ?? "";
+  const pending = inFlightWindowLoads.get(windowKey);
+  if (pending) {
+    return pending;
   }
 
   const startGeneration = writeGeneration;
-  inFlightWindowLoad = getPersistedImagesForDates(windowDateStrings)
+  const promise = getPersistedImagesForDates(windowDateStrings)
     .then((rows) => {
-      if (writeGeneration === startGeneration) {
+      if (
+        inFlightWindowLoads.get(windowKey) === promise &&
+        writeGeneration === startGeneration
+      ) {
         populateWindowCache(windowDates, rows);
       }
+      return rows;
     })
     .finally(() => {
-      inFlightWindowLoad = null;
+      if (inFlightWindowLoads.get(windowKey) === promise) {
+        inFlightWindowLoads.delete(windowKey);
+      }
     });
 
-  return inFlightWindowLoad;
+  inFlightWindowLoads.set(windowKey, promise);
+  return promise;
 };
 
 const populateWindowCache = (

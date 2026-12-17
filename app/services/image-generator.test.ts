@@ -99,7 +99,7 @@ describe("generateImageForMeal", () => {
       // Assert
       expect(fetchMock).toHaveBeenCalledTimes(3);
       for (const [, init] of fetchMock.mock.calls) {
-        expect(init?.headers).toMatchObject({ "X-API-Key": "test-key" });
+        expect(new Headers(init?.headers).get("X-API-Key")).toBe("test-key");
       }
     });
 
