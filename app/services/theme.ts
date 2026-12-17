@@ -48,7 +48,7 @@ const getRandomTheme = (themes: Theme[]): Theme | null => {
     return null;
   }
 
-  return themes[Math.floor(Math.random() * themes.length)];
+  return themes[Math.floor(Math.random() * themes.length)] ?? null;
 };
 
 export type Theme = (typeof Themes)[number]["id"];

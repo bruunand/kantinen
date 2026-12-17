@@ -5,9 +5,9 @@ import {
   savePersistedImage,
   type PersistedMealImage,
 } from "./image-repository";
-import { Theme, Themes } from "./theme";
+import { Themes, type Theme } from "./theme";
 
-export interface ThemeImage {
+interface ThemeImage {
   theme: Theme;
   url: string;
 }
@@ -23,9 +23,15 @@ interface CachedDayImages {
 }
 
 const weekImageCache = new Map<string, CachedDayImages>();
+let inFlightWindowLoad: Promise<void> | null = null;
+// Incremented on every write so an older in-flight DB read cannot overwrite a
+// freshly recorded image with stale rows.
+let writeGeneration = 0;
 
 export const clearImageCache = (): void => {
   weekImageCache.clear();
+  inFlightWindowLoad = null;
+  writeGeneration = 0;
 };
 
 /**
@@ -45,8 +51,7 @@ export const getAvailableImages = async (date: Date): Promise<ThemeImage[]> => {
     }
 
     try {
-      const rows = await getPersistedImagesForDates(windowDateStrings);
-      populateWindowCache(windowDates, rows);
+      await loadWindowCache(windowDates, windowDateStrings);
       return weekImageCache.get(dateString)?.images ?? [];
     } catch (error) {
       console.error("Could not load images for current/next week", {
@@ -60,7 +65,8 @@ export const getAvailableImages = async (date: Date): Promise<ThemeImage[]> => {
   const expectedKeys = Themes.map(({ id }) => getCacheKey(date, id));
   try {
     const rows = await getPersistedImagesForKeys(expectedKeys);
-    return mapRowsToThemeImages(date, rows);
+    const rowsByKey = new Map(rows.map((row) => [row.cacheKey, row]));
+    return mapKeyMapToThemeImages(date, rowsByKey);
   } catch (error) {
     console.error("Could not load images for date", {
       error,
@@ -83,20 +89,51 @@ export const recordGeneratedImage = async (
   const cacheKey = getCacheKey(date, theme);
 
   await savePersistedImage({ cacheKey, date: dateString, theme, url });
+  writeGeneration += 1;
 
   const existing = weekImageCache.get(dateString);
-  if (existing) {
-    const byTheme = new Map(existing.images.map((img) => [img.theme, img.url]));
-    byTheme.set(theme, url);
-    const updated = Themes.flatMap(({ id }) => {
-      const themeUrl = byTheme.get(id);
-      return themeUrl ? [{ theme: id, url: themeUrl }] : [];
-    });
-    weekImageCache.set(dateString, {
-      images: updated,
-      expiresAt: Date.now() + getCacheTtlMs(updated.length),
-    });
+  if (!existing) {
+    return;
   }
+
+  // Never resurrect an expired snapshot; let the next read reload cleanly.
+  if (existing.expiresAt <= Date.now()) {
+    weekImageCache.delete(dateString);
+    return;
+  }
+
+  const byTheme = new Map(existing.images.map((img) => [img.theme, img.url]));
+  byTheme.set(theme, url);
+  const updated = Themes.flatMap(({ id }) => {
+    const themeUrl = byTheme.get(id);
+    return themeUrl ? [{ theme: id, url: themeUrl }] : [];
+  });
+  weekImageCache.set(dateString, {
+    images: updated,
+    expiresAt: Date.now() + getCacheTtlMs(updated.length),
+  });
+};
+
+const loadWindowCache = (
+  windowDates: Date[],
+  windowDateStrings: string[]
+): Promise<void> => {
+  if (inFlightWindowLoad) {
+    return inFlightWindowLoad;
+  }
+
+  const startGeneration = writeGeneration;
+  inFlightWindowLoad = getPersistedImagesForDates(windowDateStrings)
+    .then((rows) => {
+      if (writeGeneration === startGeneration) {
+        populateWindowCache(windowDates, rows);
+      }
+    })
+    .finally(() => {
+      inFlightWindowLoad = null;
+    });
+
+  return inFlightWindowLoad;
 };
 
 const populateWindowCache = (
@@ -124,14 +161,6 @@ const populateWindowCache = (
   }
 };
 
-const mapRowsToThemeImages = (
-  date: Date,
-  rows: PersistedMealImage[]
-): ThemeImage[] => {
-  const rowsByKey = new Map(rows.map((row) => [row.cacheKey, row]));
-  return mapKeyMapToThemeImages(date, rowsByKey);
-};
-
 const mapKeyMapToThemeImages = (
   date: Date,
   rowsByKey: Map<string, PersistedMealImage>
@@ -156,13 +185,10 @@ const THEME_CACHE_VERSIONS: Partial<Record<Theme, number>> = {
 };
 
 export const getCacheKey = (date: Date, theme: Theme): string => {
-  // Convert Date object into ISO Date string (no timestamp) (example: 2024-07-31)
-  const dateString = date.toISOString().split("T")[0];
-
   const themeVersion = THEME_CACHE_VERSIONS[theme];
   const themeKey = themeVersion ? `${theme}-v${themeVersion}` : theme;
 
-  return `${IMAGE_CACHE_VERSION}-${themeKey}-${dateString}`;
+  return `${IMAGE_CACHE_VERSION}-${themeKey}-${toDateString(date)}`;
 };
 
 export const FALLBACK_IMAGE = "https://picsum.photos/id/292/1900/1300";

@@ -19,26 +19,17 @@ vi.mock("./image-repository", () => ({
 
 describe("getCacheKey", () => {
   it("combines version, theme and ISO date without a timestamp", () => {
-    // Arrange
     const date = new Date("2024-07-31T13:45:00Z");
 
-    // Act
-    const key = getCacheKey(date, "prison");
-
-    // Assert
-    expect(key).toBe("v3.4-corax-prison-2024-07-31");
+    expect(getCacheKey(date, "prison")).toBe("v3.4-corax-prison-2024-07-31");
   });
 
   it("gives different themes different keys on the same date", () => {
-    // Arrange
     const date = new Date("2024-07-31T00:00:00Z");
 
-    // Act
-    const neutralKey = getCacheKey(date, "neutral");
-    const sweatshopKey = getCacheKey(date, "sweatshop");
-
-    // Assert
-    expect(neutralKey).not.toBe(sweatshopKey);
+    expect(getCacheKey(date, "neutral")).not.toBe(
+      getCacheKey(date, "sweatshop")
+    );
   });
 });
 
@@ -67,14 +58,10 @@ describe("getAvailableImages", () => {
     vi.mocked(getPersistedImagesForDates).mockResolvedValue([
       {
         cacheKey: getCacheKey(currentWeekDate, "prison"),
-        date: "2024-07-31",
-        theme: "prison",
         url: "https://cdn/prison.png",
       },
       {
         cacheKey: "v1.0-old-neutral-2024-07-31",
-        date: "2024-07-31",
-        theme: "neutral",
         url: "https://cdn/stale-neutral.png",
       },
     ]);
@@ -99,24 +86,22 @@ describe("getAvailableImages", () => {
     ]);
   });
 
-  it("heavily caches current and next week images across repeated requests", async () => {
+  it("heavily caches current and next week images across repeated and concurrent requests", async () => {
     vi.mocked(getPersistedImagesForDates).mockResolvedValue([
       {
         cacheKey: getCacheKey(currentWeekDate, "neutral"),
-        date: "2024-07-31",
-        theme: "neutral",
         url: "https://cdn/neutral.png",
       },
       {
         cacheKey: getCacheKey(nextWeekDate, "sweatshop"),
-        date: "2024-08-06",
-        theme: "sweatshop",
         url: "https://cdn/next-week-sweatshop.png",
       },
     ]);
 
-    const first = await getAvailableImages(currentWeekDate);
-    const second = await getAvailableImages(nextWeekDate);
+    const [first, second] = await Promise.all([
+      getAvailableImages(currentWeekDate),
+      getAvailableImages(nextWeekDate),
+    ]);
 
     expect(first).toEqual([
       { theme: "neutral", url: "https://cdn/neutral.png" },
@@ -124,7 +109,6 @@ describe("getAvailableImages", () => {
     expect(second).toEqual([
       { theme: "sweatshop", url: "https://cdn/next-week-sweatshop.png" },
     ]);
-    // One DB query warmed both current and next week
     expect(getPersistedImagesForDates).toHaveBeenCalledTimes(1);
   });
 
@@ -132,26 +116,18 @@ describe("getAvailableImages", () => {
     vi.mocked(getPersistedImagesForDates).mockResolvedValue([
       {
         cacheKey: getCacheKey(currentWeekDate, "neutral"),
-        date: "2024-07-31",
-        theme: "neutral",
         url: "https://cdn/neutral.png",
       },
       {
         cacheKey: getCacheKey(currentWeekDate, "prison"),
-        date: "2024-07-31",
-        theme: "prison",
         url: "https://cdn/prison.png",
       },
       {
         cacheKey: getCacheKey(currentWeekDate, "foodtruck"),
-        date: "2024-07-31",
-        theme: "foodtruck",
         url: "https://cdn/foodtruck.png",
       },
       {
         cacheKey: getCacheKey(currentWeekDate, "sweatshop"),
-        date: "2024-07-31",
-        theme: "sweatshop",
         url: "https://cdn/sweatshop.png",
       },
     ]);
@@ -192,8 +168,6 @@ describe("getAvailableImages", () => {
     vi.mocked(getPersistedImagesForKeys).mockResolvedValue([
       {
         cacheKey: getCacheKey(pastDate, "sweatshop"),
-        date: "2024-07-01",
-        theme: "sweatshop",
         url: "https://cdn/past.png",
       },
     ]);

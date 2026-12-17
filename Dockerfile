@@ -24,17 +24,17 @@ ENV HOST=0.0.0.0
 ENV PORT=3000
 
 RUN addgroup --system --gid 1001 nodejs \
-  && adduser --system --uid 1001 remix
+  && adduser --system --uid 1001 appuser
 
 COPY --from=builder /app/package.json ./package.json
 COPY --from=prod-deps /app/node_modules ./node_modules
-COPY --from=builder --chown=remix:nodejs /app/build ./build
-COPY --from=builder --chown=remix:nodejs /app/public ./public
+COPY --from=builder --chown=appuser:nodejs /app/build ./build
+COPY --from=builder --chown=appuser:nodejs /app/public ./public
 COPY --from=builder /app/resources ./resources
 COPY --from=builder /app/drizzle ./drizzle
 
-USER remix
+USER appuser
 
 EXPOSE 3000
 
-CMD ["./node_modules/.bin/remix-serve", "./build/index.js"]
+CMD ["./node_modules/.bin/react-router-serve", "./build/server/index.js"]

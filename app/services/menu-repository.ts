@@ -1,8 +1,8 @@
 import { eq, sql } from "drizzle-orm";
-import { getReadyDb, isDatabaseConfigured } from "~/db";
+import { getReadyDb } from "~/db";
 import { menuDays, type MenuProduct } from "~/db/schema";
 
-export interface PersistedMenuDay {
+interface PersistedMenuDay {
   date: string;
   products: MenuProduct[];
   fetchedAt: Date;
@@ -11,11 +11,11 @@ export interface PersistedMenuDay {
 export const getPersistedMenuDay = async (
   date: string
 ): Promise<PersistedMenuDay | null> => {
-  if (!isDatabaseConfigured()) {
+  const db = await getReadyDb();
+  if (!db) {
     return null;
   }
 
-  const db = await getReadyDb();
   const [row] = await db
     .select({
       date: menuDays.date,
@@ -32,7 +32,8 @@ export const getPersistedMenuDay = async (
 export const persistMenuWeek = async (
   productsByDate: Record<string, { products: MenuProduct[] }>
 ): Promise<void> => {
-  if (!isDatabaseConfigured()) {
+  const db = await getReadyDb();
+  if (!db) {
     return;
   }
 
@@ -50,7 +51,6 @@ export const persistMenuWeek = async (
     return;
   }
 
-  const db = await getReadyDb();
   await db
     .insert(menuDays)
     .values(rows)

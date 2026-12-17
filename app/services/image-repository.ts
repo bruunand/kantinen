@@ -1,23 +1,21 @@
 import { eq, inArray } from "drizzle-orm";
-import { getReadyDb, isDatabaseConfigured } from "~/db";
+import { getReadyDb } from "~/db";
 import { mealImages } from "~/db/schema";
 import type { Theme } from "./theme";
 
 export interface PersistedMealImage {
   cacheKey: string;
-  date: string;
-  theme: string;
   url: string;
 }
 
 export const getPersistedImageForKey = async (
   cacheKey: string
 ): Promise<string | null> => {
-  if (!isDatabaseConfigured()) {
+  const db = await getReadyDb();
+  if (!db) {
     return null;
   }
 
-  const db = await getReadyDb();
   const [row] = await db
     .select({ url: mealImages.url })
     .from(mealImages)
@@ -30,16 +28,14 @@ export const getPersistedImageForKey = async (
 export const getPersistedImagesForKeys = async (
   cacheKeys: string[]
 ): Promise<PersistedMealImage[]> => {
-  if (!isDatabaseConfigured() || cacheKeys.length === 0) {
+  const db = await getReadyDb();
+  if (!db || cacheKeys.length === 0) {
     return [];
   }
 
-  const db = await getReadyDb();
   return db
     .select({
       cacheKey: mealImages.cacheKey,
-      date: mealImages.date,
-      theme: mealImages.theme,
       url: mealImages.url,
     })
     .from(mealImages)
@@ -49,16 +45,14 @@ export const getPersistedImagesForKeys = async (
 export const getPersistedImagesForDates = async (
   dates: string[]
 ): Promise<PersistedMealImage[]> => {
-  if (!isDatabaseConfigured() || dates.length === 0) {
+  const db = await getReadyDb();
+  if (!db || dates.length === 0) {
     return [];
   }
 
-  const db = await getReadyDb();
   return db
     .select({
       cacheKey: mealImages.cacheKey,
-      date: mealImages.date,
-      theme: mealImages.theme,
       url: mealImages.url,
     })
     .from(mealImages)
@@ -76,12 +70,12 @@ export const savePersistedImage = async ({
   theme: Theme;
   url: string;
 }): Promise<void> => {
-  if (!isDatabaseConfigured()) {
+  const db = await getReadyDb();
+  if (!db) {
     return;
   }
 
   const now = new Date();
-  const db = await getReadyDb();
   await db
     .insert(mealImages)
     .values({

@@ -1,14 +1,11 @@
-import type { LoaderFunctionArgs, MetaFunction } from "@remix-run/node";
+import { useCallback, useEffect } from "react";
 import {
-  defer,
   Form,
   Link,
-  useLoaderData,
   useNavigate,
   useSearchParams,
   useSubmit,
-} from "@remix-run/react";
-import { useEffect } from "react";
+} from "react-router";
 import { getMealDateFromParams, toDateString } from "~/services/date";
 import { FALLBACK_IMAGE, getAvailableImages } from "~/services/image";
 import { getCurrentMeals } from "~/services/meal";
@@ -18,16 +15,17 @@ import {
   getThemeFromParams,
   Themes,
 } from "~/services/theme";
+import type { Route } from "./+types/_index";
 
 /** Page title, plus a link preview showing the same image as the page itself. */
-export const meta: MetaFunction<typeof loader> = ({ data }) => {
+export const meta = ({ loaderData }: Route.MetaArgs) => {
   const title = { title: "Kantinen - CWO Huset" };
   // There is no loader data when the loader failed
-  if (!data) {
+  if (!loaderData) {
     return [title];
   }
 
-  const imageUrl = data.backgroundImageUrl;
+  const imageUrl = loaderData.backgroundImageUrl;
   return [
     title,
     { property: "og:image", content: imageUrl },
@@ -36,7 +34,7 @@ export const meta: MetaFunction<typeof loader> = ({ data }) => {
   ];
 };
 
-export async function loader({ request }: LoaderFunctionArgs) {
+export async function loader({ request }: Route.LoaderArgs) {
   const { date, defaultDate, weekDates } = getMealDateFromParams(request);
   const [meals, availableImages] = await Promise.all([
     getCurrentMeals(date),
@@ -53,19 +51,19 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const preferredTheme = getRequestedTheme(request) ?? theme;
   const themeOptions = Themes.filter(({ id }) => availableThemes.includes(id));
 
-  return defer({
+  return {
     theme,
     preferredTheme,
     themeOptions,
     meals,
-    date,
+    date: toDateString(date),
     defaultDate: toDateString(defaultDate),
     weekDates: weekDates.map(toDateString),
     backgroundImageUrl,
-  });
+  };
 }
 
-export default function Index() {
+export default function Index({ loaderData }: Route.ComponentProps) {
   const {
     theme,
     preferredTheme,
@@ -75,13 +73,12 @@ export default function Index() {
     defaultDate,
     weekDates,
     backgroundImageUrl,
-  } = useLoaderData<typeof loader>();
+  } = loaderData;
   const submit = useSubmit();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const dateString = toDateString(new Date(date));
-  const dayIndex = weekDates.indexOf(dateString);
+  const dayIndex = weekDates.indexOf(date);
   const previousDate = dayIndex > 0 ? weekDates[dayIndex - 1] : undefined;
   const nextDate =
     dayIndex < weekDates.length - 1 ? weekDates[dayIndex + 1] : undefined;
@@ -90,27 +87,42 @@ export default function Index() {
   const previousTheme = getAdjacentTheme(themeIds, theme, "previous");
   const nextTheme = getAdjacentTheme(themeIds, theme, "next");
 
-  const linkToTheme = (target: string) => {
-    const params = new URLSearchParams(searchParams);
-    params.set("theme", target);
-    return { search: params.toString() };
-  };
+  const linkToTheme = useCallback(
+    (target: string) => {
+      const params = new URLSearchParams(searchParams);
+      params.set("theme", target);
+      return { search: params.toString() };
+    },
+    [searchParams]
+  );
 
-  const linkToDate = (target: string) => {
-    const params = new URLSearchParams(searchParams);
-    if (target === defaultDate) {
-      params.delete("date");
-    } else {
-      params.set("date", target);
-    }
-    if (preferredTheme) {
-      params.set("theme", preferredTheme);
-    }
-    return { search: params.toString() };
-  };
+  const linkToDate = useCallback(
+    (target: string) => {
+      const params = new URLSearchParams(searchParams);
+      if (target === defaultDate) {
+        params.delete("date");
+      } else {
+        params.set("date", target);
+      }
+      if (preferredTheme) {
+        params.set("theme", preferredTheme);
+      }
+      return { search: params.toString() };
+    },
+    [searchParams, defaultDate, preferredTheme]
+  );
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey
+      ) {
+        return;
+      }
+
       // A focused select already changes its value (and submits) on up/down
       const isSelectFocused = event.target instanceof HTMLSelectElement;
       const isVerticalArrow =
@@ -131,17 +143,29 @@ export default function Index() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  });
+  }, [
+    navigate,
+    previousDate,
+    nextDate,
+    previousTheme,
+    nextTheme,
+    linkToDate,
+    linkToTheme,
+  ]);
 
   return (
     <main>
       {themeOptions.length > 0 && (
         <nav>
-          <Form onChange={(event) => submit(event.currentTarget)}>
-            {dateString !== defaultDate && (
-              <input type="hidden" name="date" value={dateString} />
+          <Form>
+            {date !== defaultDate && (
+              <input type="hidden" name="date" value={date} />
             )}
-            <select key={theme} name="theme" defaultValue={theme ?? undefined}>
+            <select
+              name="theme"
+              value={theme ?? ""}
+              onChange={(event) => submit(event.currentTarget.form)}
+            >
               {themeOptions.map(({ id, displayName }) => (
                 <option key={id} value={id}>
                   {displayName}
@@ -189,16 +213,11 @@ export default function Index() {
         </div>
         <hr />
         {meals.map((meal, index) => (
-          <p
-            key={index}
-            className={
-              "meal " + (meal.vegeratian ? "vegetarianCourse" : "mainCourse")
-            }
-          >
+          <p key={index} className="meal mainCourse">
             {meal.text}
           </p>
         ))}
-        <img src={backgroundImageUrl} className="background" />
+        <img src={backgroundImageUrl} alt="" className="background" />
       </div>
       <a
         href="https://trifork.com/corax-ai/"

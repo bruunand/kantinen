@@ -1,6 +1,9 @@
 .git
 .gitignore
 .github
+.claude
+**/.claude
+.react-router
 node_modules
 build
 public/build
@@ -8,5 +11,8 @@ public/build
 .env
 .env.*
 !.env.example
+**/*.test.ts
+README.md
+docker-compose.yml
 *.log
 .DS_Store

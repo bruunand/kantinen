@@ -1,36 +1,28 @@
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { getEnv, getRequiredEnv } from "~/services/variables";
 import { migrateOnStartup } from "./migrate";
 import * as schema from "./schema";
 
-export type Database = PostgresJsDatabase<typeof schema>;
+type Database = PostgresJsDatabase<typeof schema>;
 
-let client: postgres.Sql | null = null;
 let database: Database | null = null;
 
-export const isDatabaseConfigured = (): boolean =>
-  Boolean(getEnv("DATABASE_URL"));
+/**
+ * Returns a migrated Drizzle client, or null when DATABASE_URL is not set
+ * (e.g. local dev or unit tests running without Postgres).
+ */
+export const getReadyDb = async (): Promise<Database | null> => {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
+    return null;
+  }
 
-export const getDb = (): Database => {
+  await migrateOnStartup();
+
   if (!database) {
-    client = postgres(getRequiredEnv("DATABASE_URL"));
+    const client = postgres(databaseUrl, { connect_timeout: 10 });
     database = drizzle(client, { schema });
   }
 
   return database;
-};
-
-export const getReadyDb = async (): Promise<Database> => {
-  await migrateOnStartup();
-  return getDb();
-};
-
-/** Release the pool when a one-shot script or test finishes using the database. */
-export const closeDb = async (): Promise<void> => {
-  if (client) {
-    await client.end();
-    client = null;
-    database = null;
-  }
 };

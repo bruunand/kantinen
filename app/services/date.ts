@@ -46,7 +46,7 @@ export const getCurrentAndNextWeekDates = (
   baseDate: Date = getNextMealDate()
 ): Date[] => {
   const currentWeek = getWeekdayDates(baseDate);
-  const nextWeekMonday = new Date(currentWeek[0]);
+  const nextWeekMonday = new Date(currentWeek[0]!);
   nextWeekMonday.setUTCDate(nextWeekMonday.getUTCDate() + 7);
 
   return [...currentWeek, ...getWeekdayDates(nextWeekMonday)];
@@ -59,7 +59,8 @@ export const isChristmasSeason = (date: Date) => {
   return isDecember && date.getUTCDate() <= 24;
 };
 
-export const toDateString = (date: Date) => date.toISOString().split("T")[0];
+export const toDateString = (date: Date): string =>
+  date.toISOString().slice(0, 10);
 
 // Resolves the meal date from the "date" search param, clamped to the
 // current work week. Falls back to the default meal date when the param

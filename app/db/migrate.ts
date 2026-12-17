@@ -19,19 +19,15 @@ async function migrationNames(): Promise<string[]> {
  * yet recorded in `schema_migrations`. Everything runs in one transaction under
  * an advisory lock, so two instances starting together apply each migration
  * once, and a failing migration leaves the database as it found it.
- *
- * Returns the names of the migrations it applied.
  */
-export async function runMigrations(
-  databaseUrl = process.env.DATABASE_URL
-): Promise<string[]> {
-  if (!databaseUrl) {
-    throw new Error("DATABASE_URL is not set");
-  }
-
+async function runMigrations(databaseUrl: string): Promise<string[]> {
   const names = await migrationNames();
   // "Already exists, skipping" notices from IF NOT EXISTS are expected noise.
-  const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+  const sql = postgres(databaseUrl, {
+    max: 1,
+    connect_timeout: 10,
+    onnotice: () => {},
+  });
 
   try {
     return await sql.begin(async (tx) => {
@@ -69,16 +65,28 @@ export async function runMigrations(
 
 let startupPromise: Promise<void> | null = null;
 
-/** Migrate as the server starts, refusing to serve on a schema that failed to migrate. */
+/**
+ * Migrate once on startup. Resets the cached promise on failure so transient
+ * database boot delays recover on the next request instead of locking out.
+ */
 export function migrateOnStartup(): Promise<void> {
   if (!startupPromise) {
     startupPromise = (async () => {
+      const databaseUrl = process.env.DATABASE_URL;
+      if (!databaseUrl) {
+        if (process.env.NODE_ENV === "production") {
+          throw new Error("DATABASE_URL is not set");
+        }
+        return;
+      }
+
       try {
-        const applied = await runMigrations();
+        const applied = await runMigrations(databaseUrl);
         if (applied.length > 0) {
           console.log(`[migrate] applied ${applied.join(", ")}`);
         }
       } catch (err) {
+        startupPromise = null;
         if (process.env.NODE_ENV === "production") {
           throw err;
         }

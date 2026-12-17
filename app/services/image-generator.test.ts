@@ -73,7 +73,7 @@ describe("generateImageForMeal", () => {
       await generateImageForMeal("key", "Lasagne", "sweatshop", MEAL_DATE);
 
       // Assert
-      const [url, init] = fetchMock.mock.calls[0];
+      const [url, init] = fetchMock.mock.calls[0]!;
       expect(url).toBe(
         "https://api.corax.app/v1/capabilities/371853b5-aada-4934-b161-5c37f5203c9a/executions"
       );
@@ -116,10 +116,10 @@ describe("generateImageForMeal", () => {
       );
 
       // Assert
-      expect(fetchMock.mock.calls[2][0]).toBe(
+      expect(fetchMock.mock.calls[2]![0]).toBe(
         `https://api.corax.app/v1/files/${FILE_ID}/content`
       );
-      const [key, image] = vi.mocked(persistImageInCloud).mock.calls[0];
+      const [key, image] = vi.mocked(persistImageInCloud).mock.calls[0]!;
       expect(key).toBe("my-key");
       expect(Array.from(image)).toEqual(Array.from(IMAGE_BYTES));
       expect(url).toBe("https://cdn/image.png");
@@ -140,7 +140,7 @@ describe("generateImageForMeal", () => {
     ];
 
     const requestPayload = () =>
-      JSON.parse(fetchMock.mock.calls[0][1]?.body as string).payload;
+      JSON.parse(fetchMock.mock.calls[0]![1]?.body as string).payload;
 
     /** File names of the photos read from resources/, in the order they were read. */
     const readPhotoNames = () =>
@@ -188,7 +188,7 @@ describe("generateImageForMeal", () => {
       await generateImageForMeal("key", "Lasagne", "foodtruck", MEAL_DATE);
 
       // Assert: the photo is read from resources and attached as a png
-      expect(String(vi.mocked(readFile).mock.calls[0][0])).toMatch(
+      expect(String(vi.mocked(readFile).mock.calls[0]![0])).toMatch(
         /resources[\\/]other\.png$/
       );
       expect(requestPayload().blobs).toEqual([
@@ -298,7 +298,7 @@ describe("generateImageForMeal", () => {
       await generateImageForMeal("key", "Lasagne", "foodtruck", MEAL_DATE);
 
       // Assert: only the photo is ever picked
-      expect(String(vi.mocked(readFile).mock.calls[0][0])).toMatch(
+      expect(String(vi.mocked(readFile).mock.calls[0]![0])).toMatch(
         /resources[\\/]bjarne\.jpg$/
       );
       expect(requestPayload().blobs).toEqual([
@@ -392,7 +392,7 @@ describe("generateImageForMeal", () => {
     const themeIds = Themes.map((theme) => theme.id);
 
     const sentDescription = () =>
-      JSON.parse(fetchMock.mock.calls[0][1]?.body as string).payload.variables
+      JSON.parse(fetchMock.mock.calls[0]![1]?.body as string).payload.variables
         .theme as string;
 
     beforeEach(() => {
