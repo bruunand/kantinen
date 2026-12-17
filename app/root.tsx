@@ -1,26 +1,25 @@
-import type { LinksFunction } from "@remix-run/node";
+import type { ReactNode } from "react";
 import {
+  isRouteErrorResponse,
   Links,
-  LiveReload,
   Meta,
   Outlet,
   Scripts,
   ScrollRestoration,
-} from "@remix-run/react";
-import styles from "~/styles/global.css";
+} from "react-router";
+import stylesUrl from "~/styles/global.css?url";
+import type { Route } from "./+types/root";
 
-export const links: LinksFunction = () => {
-  return [
-    {
-      rel: "stylesheet",
-      href: styles,
-    },
-  ];
-};
+export const links: Route.LinksFunction = () => [
+  {
+    rel: "stylesheet",
+    href: stylesUrl,
+  },
+];
 
-export default function App() {
+export function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="da">
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -28,11 +27,27 @@ export default function App() {
         <Links />
       </head>
       <body>
-        <Outlet />
+        {children}
         <ScrollRestoration />
         <Scripts />
-        <LiveReload />
       </body>
     </html>
+  );
+}
+
+export default function App() {
+  return <Outlet />;
+}
+
+export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+  const message = isRouteErrorResponse(error)
+    ? `${error.status} ${error.statusText}`
+    : "Kunne ikke indlæse menuen lige nu.";
+
+  return (
+    <main className="centerWrapper">
+      <title>Kantinen - CWO Huset</title>
+      <p className="meal">{message}</p>
+    </main>
   );
 }

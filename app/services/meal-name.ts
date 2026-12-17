@@ -1,6 +1,5 @@
-export const getNameForMeal = (meal: string) => {
-  return `${getEmoji(meal)} ${soupParser(meal)}`;
-};
+export const getNameForMeal = (meal: string) =>
+  `${getEmoji(meal)} ${soupParser(meal)}`;
 
 /** The emoji for the first keyword the meal matches, or a plate when none do. */
 export const getEmoji = (meal: string) => getMatchingEmojis(meal)[0] ?? "🍽";
@@ -11,15 +10,14 @@ export const getEmoji = (meal: string) => getMatchingEmojis(meal)[0] ?? "🍽";
  */
 export const getMatchingEmojis = (meal: string): string[] => {
   const normalizedMeal = meal.toLowerCase();
-  const matches = [...mealToEmojiMap].filter(([keywords]) =>
-    keywords.some((keyword) => normalizedMeal.includes(keyword))
-  );
 
-  return matches.map(([, emoji]) => emoji);
+  return MEAL_EMOJIS.filter(([keywords]) =>
+    keywords.some((keyword) => normalizedMeal.includes(keyword))
+  ).map(([, emoji]) => emoji);
 };
 
 // Order matters: the first match is the emoji shown on the menu
-const mealToEmojiMap = new Map([
+const MEAL_EMOJIS: ReadonlyArray<readonly [readonly string[], string]> = [
   [["hare"], "🐇"],
   [["vegetar", "vegan", "dahl"], "🥦"],
   [["chili"], "🌶"],
@@ -55,11 +53,6 @@ const mealToEmojiMap = new Map([
   [["æg"], "🥚"],
   [["suppe"], "🥣"],
   [["skildpadde"], "🐢"],
-]);
+];
 
-const soupParser = (meal: string) => {
-  if (meal.toLocaleLowerCase().includes("suppe")) {
-    return meal.replace("suppe", "vand");
-  }
-  return meal;
-};
+const soupParser = (meal: string) => meal.replace(/suppe/gi, "vand");

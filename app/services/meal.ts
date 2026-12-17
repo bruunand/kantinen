@@ -1,93 +1,106 @@
-import { cached } from "./cache";
-import { getWeekdayDates, toDateString } from "./date";
+import type { MenuProduct } from "~/db/schema";
+import { createTtlCache } from "./cache";
+import { getNextMealDate, getWeekMonday, toDateString } from "./date";
+import {
+  clearKanplaTokenCache,
+  fetchWeekMenuFromKanpla,
+  type KanplaWeekMenu,
+} from "./kanpla-client";
 import { getNameForMeal } from "./meal-name";
-import { getRequiredEnv } from "./variables";
+import { getPersistedMenuDay, persistMenuWeek } from "./menu-repository";
 
 const MENU_CACHE_TTL_MS = 15 * 60 * 1000;
-// Firebase ID tokens expire after 1 hour
-const TOKEN_CACHE_TTL_MS = 50 * 60 * 1000;
-// Public Firebase web key, taken from Kanpla's web app bundle
-const KANPLA_FIREBASE_KEY = "AIzaSyDDtuovWpK6PARKIt9wUqaTQP7MjFWIWF4";
+const PAST_DAY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+const weekMenuCache = createTtlCache<KanplaWeekMenu>(16);
+const dayMenuCache = createTtlCache<MenuProduct[]>(32);
+
+export const clearMealCache = (): void => {
+  weekMenuCache.clear();
+  dayMenuCache.clear();
+  clearKanplaTokenCache();
+};
+
+export interface Meal {
+  text: string;
+  originalMealName?: string;
+}
 
 export const getCurrentMeals = async (mealTime: Date): Promise<Meal[]> => {
   const todaysMenu = await getTodaysMenu(mealTime);
   if (!todaysMenu?.length) {
-    return [{ text: "¯\\_(ツ)_/¯", vegeratian: false }];
+    return [{ text: "¯\\_(ツ)_/¯" }];
   }
 
-  return todaysMenu.map<Meal>((product) => {
-    return {
-      originalMealName: product.name,
-      text: getNameForMeal(product.name),
-      vegeratian: false,
-    };
-  });
+  return todaysMenu.map<Meal>((product) => ({
+    originalMealName: product.name,
+    text: getNameForMeal(product.name),
+  }));
 };
 
 const getTodaysMenu = async (
   mealTime: Date
-): Promise<Product[] | undefined> => {
-  // The API returns the full week for any date within it, so cache by the
-  // week's Monday to share one fetch across all days
-  const weekKey = toDateString(getWeekdayDates(mealTime)[0]);
-  const menu = await cached(`menu-${weekKey}`, MENU_CACHE_TTL_MS, async () => {
-    const response = await fetch(
-      "https://foodandco.kanpla.dk/api/internal/v2/menu/products/loadByWeek",
-      {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${await getKanplaToken()}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          childId: "xsYGn8jNBZSyVJxB6qy0",
-          schoolId: "XRxd9FC117vREtGzOUI0",
-          moduleId: "J0GT1F1EVCiNPABjzKYL",
-          weekDate: weekKey,
-        }),
-      }
-    );
-    if (!response.ok) {
-      throw new Error(`Could not fetch menu: ${response.status}`);
-    }
-    return (await response.json()) as Menu;
+): Promise<MenuProduct[] | undefined> => {
+  const dateString = toDateString(mealTime);
+  const weekKey = toDateString(getWeekMonday(mealTime));
+
+  const cachedWeek = weekMenuCache.get(weekKey);
+  if (cachedWeek) {
+    return cachedWeek.productsByDate[dateString]?.products;
+  }
+
+  const cachedDay = dayMenuCache.get(dateString);
+  if (cachedDay) {
+    return cachedDay;
+  }
+
+  const persisted = await getPersistedMenuDay(dateString).catch((error) => {
+    console.error("Could not read persisted menu from database", {
+      date: dateString,
+      error,
+    });
+    return null;
   });
 
-  return menu.productsByDate[toDateString(mealTime)]?.products;
+  const isPastDay = dateString < toDateString(getNextMealDate());
+  const isFresh =
+    persisted !== null &&
+    Date.now() - persisted.fetchedAt.getTime() < MENU_CACHE_TTL_MS;
+
+  if (persisted && (isPastDay || isFresh)) {
+    dayMenuCache.set(
+      dateString,
+      persisted.products,
+      isPastDay ? PAST_DAY_CACHE_TTL_MS : MENU_CACHE_TTL_MS
+    );
+    return persisted.products;
+  }
+
+  try {
+    const menu = await weekMenuCache.getOrFetch(
+      weekKey,
+      MENU_CACHE_TTL_MS,
+      async () => {
+        const fetched = await fetchWeekMenuFromKanpla(weekKey);
+        await persistMenuWeek(fetched.productsByDate).catch((error) => {
+          console.error("Could not persist menu to database", {
+            weekKey,
+            error,
+          });
+        });
+        return fetched;
+      }
+    );
+
+    return menu.productsByDate[dateString]?.products;
+  } catch (error) {
+    if (persisted) {
+      console.error("Could not fetch menu from Kanpla, using persisted menu", {
+        date: dateString,
+        error,
+      });
+      return persisted.products;
+    }
+    throw error;
+  }
 };
-
-const getKanplaToken = () =>
-  cached("kanpla-token", TOKEN_CACHE_TTL_MS, async () => {
-    const response = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${KANPLA_FIREBASE_KEY}`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          email: getRequiredEnv("KANPLA_EMAIL"),
-          password: getRequiredEnv("KANPLA_PASSWORD"),
-          returnSecureToken: true,
-        }),
-      }
-    );
-    if (!response.ok) {
-      throw new Error(`Could not log in to Kanpla: ${response.status}`);
-    }
-    return ((await response.json()) as { idToken: string }).idToken;
-  });
-
-interface Meal {
-  text: string;
-  vegeratian?: boolean;
-  originalMealName?: string;
-}
-
-interface Product {
-  name: string;
-  description?: string;
-  category: string;
-}
-
-interface Menu {
-  productsByDate: Record<string, { products: Product[] }>;
-}
