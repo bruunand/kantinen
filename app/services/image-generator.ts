@@ -1,6 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { getWeekdayDates, getWeekdayIndex, isChristmasSeason } from "./date";
+import { recordGeneratedImage } from "./image";
 import { persistImageInCloud } from "./image-uploader";
 import { shuffleWithSeed } from "./random";
 import { Theme } from "./theme";
@@ -110,7 +111,10 @@ export const generateImageForMeal = async (
   const fileId = await waitForResultFile(execution.id);
   const image = await downloadFile(fileId);
 
-  return await persistImageInCloud(key, image);
+  const url = await persistImageInCloud(key, image);
+  await recordGeneratedImage(date, theme, url);
+
+  return url;
 };
 
 const coraxFetch = async (path: string, init: RequestInit = {}) => {

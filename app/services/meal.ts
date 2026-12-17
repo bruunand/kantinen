@@ -1,6 +1,8 @@
-import { cached } from "./cache";
-import { getWeekdayDates, toDateString } from "./date";
+import type { MenuProduct } from "~/db/schema";
+import { cached, getCached, setCached } from "./cache";
+import { getNextMealDate, getWeekdayDates, toDateString } from "./date";
 import { getNameForMeal } from "./meal-name";
+import { getPersistedMenuDay, persistMenuWeek } from "./menu-repository";
 import { getRequiredEnv } from "./variables";
 
 const MENU_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -26,34 +28,77 @@ export const getCurrentMeals = async (mealTime: Date): Promise<Meal[]> => {
 
 const getTodaysMenu = async (
   mealTime: Date
-): Promise<Product[] | undefined> => {
+): Promise<MenuProduct[] | undefined> => {
+  const dateString = toDateString(mealTime);
   // The API returns the full week for any date within it, so cache by the
   // week's Monday to share one fetch across all days
   const weekKey = toDateString(getWeekdayDates(mealTime)[0]);
-  const menu = await cached(`menu-${weekKey}`, MENU_CACHE_TTL_MS, async () => {
-    const response = await fetch(
-      "https://foodandco.kanpla.dk/api/internal/v2/menu/products/loadByWeek",
-      {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${await getKanplaToken()}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          childId: "xsYGn8jNBZSyVJxB6qy0",
-          schoolId: "XRxd9FC117vREtGzOUI0",
-          moduleId: "J0GT1F1EVCiNPABjzKYL",
-          weekDate: weekKey,
-        }),
-      }
-    );
-    if (!response.ok) {
-      throw new Error(`Could not fetch menu: ${response.status}`);
-    }
-    return (await response.json()) as Menu;
+  const cacheKey = `menu-${weekKey}`;
+
+  const cachedWeek = getCached<Menu>(cacheKey);
+  if (cachedWeek) {
+    return cachedWeek.productsByDate[dateString]?.products;
+  }
+
+  const persisted = await getPersistedMenuDay(dateString).catch((error) => {
+    console.error("Could not read persisted menu from database", {
+      date: dateString,
+      error,
+    });
+    return null;
   });
 
-  return menu.productsByDate[toDateString(mealTime)]?.products;
+  const isPastDay = dateString < toDateString(getNextMealDate());
+  const isFresh =
+    persisted !== null &&
+    Date.now() - persisted.fetchedAt.getTime() < MENU_CACHE_TTL_MS;
+
+  if (persisted && (isPastDay || isFresh)) {
+    return persisted.products;
+  }
+
+  try {
+    const menu = await fetchWeekMenuFromKanpla(weekKey);
+    setCached(cacheKey, menu, MENU_CACHE_TTL_MS);
+
+    await persistMenuWeek(menu.productsByDate).catch((error) => {
+      console.error("Could not persist menu to database", { weekKey, error });
+    });
+
+    return menu.productsByDate[dateString]?.products;
+  } catch (error) {
+    if (persisted) {
+      console.error("Could not fetch menu from Kanpla, using persisted menu", {
+        date: dateString,
+        error,
+      });
+      return persisted.products;
+    }
+    throw error;
+  }
+};
+
+const fetchWeekMenuFromKanpla = async (weekKey: string): Promise<Menu> => {
+  const response = await fetch(
+    "https://foodandco.kanpla.dk/api/internal/v2/menu/products/loadByWeek",
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${await getKanplaToken()}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        childId: "xsYGn8jNBZSyVJxB6qy0",
+        schoolId: "XRxd9FC117vREtGzOUI0",
+        moduleId: "J0GT1F1EVCiNPABjzKYL",
+        weekDate: weekKey,
+      }),
+    }
+  );
+  if (!response.ok) {
+    throw new Error(`Could not fetch menu: ${response.status}`);
+  }
+  return (await response.json()) as Menu;
 };
 
 const getKanplaToken = () =>
@@ -76,18 +121,12 @@ const getKanplaToken = () =>
     return ((await response.json()) as { idToken: string }).idToken;
   });
 
-interface Meal {
+export interface Meal {
   text: string;
   vegeratian?: boolean;
   originalMealName?: string;
 }
 
-interface Product {
-  name: string;
-  description?: string;
-  category: string;
-}
-
 interface Menu {
-  productsByDate: Record<string, { products: Product[] }>;
+  productsByDate: Record<string, { products: MenuProduct[] }>;
 }

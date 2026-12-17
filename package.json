@@ -8,7 +8,10 @@
     "dev": "remix dev",
     "start": "remix-serve ./build/index.js",
     "typecheck": "tsc",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:push": "drizzle-kit push",
+    "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
     "@remix-run/css-bundle": "^2.17.5",
@@ -16,7 +19,9 @@
     "@remix-run/react": "^2.17.5",
     "@remix-run/serve": "^2.17.5",
     "cloudinary": "^2.10.0",
+    "drizzle-orm": "^0.45.4",
     "isbot": "^5.2.0",
+    "postgres": "^4.3.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
@@ -25,6 +30,7 @@
     "@remix-run/eslint-config": "^2.17.5",
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^8.57.1",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"

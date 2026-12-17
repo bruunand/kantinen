@@ -1,8 +1,9 @@
 import { ActionFunctionArgs } from "@remix-run/node";
 import { getNextMealDate, getWeekdayDates } from "~/services/date";
-import { getCacheKey } from "~/services/image";
+import { getCacheKey, recordGeneratedImage } from "~/services/image";
 import { generateImageForMeal } from "~/services/image-generator";
-import { getImageUrlForKey } from "~/services/image-uploader";
+import { getPersistedImageForKey } from "~/services/image-repository";
+import { findImageUrlInCloudinary } from "~/services/image-uploader";
 import { getCurrentMeals } from "~/services/meal";
 import { Themes } from "~/services/theme";
 import { getRequiredEnv } from "~/services/variables";
@@ -58,11 +59,27 @@ const generateImagesForAllThemes = async (
   const promises = Themes.map(async (theme) => {
     const key = getCacheKey(date, theme.id);
 
-    const imageFound = replaceExisting ? false : await getImageUrlForKey(key);
-    if (imageFound) {
-      console.log("Image already exists, skipping", { key });
+    if (!replaceExisting) {
+      const persistedUrl = await getPersistedImageForKey(key);
+      if (persistedUrl) {
+        console.log("Image already exists in database, skipping", { key });
+        return;
+      }
 
-      return;
+      const cloudinaryUrl = await findImageUrlInCloudinary(key).catch(
+        (error) => {
+          console.error("Could not check Cloudinary for existing image", {
+            key,
+            error,
+          });
+          return null;
+        }
+      );
+      if (cloudinaryUrl) {
+        console.log("Image found in Cloudinary, backfilling database", { key });
+        await recordGeneratedImage(date, theme.id, cloudinaryUrl);
+        return;
+      }
     }
 
     return generateImageForMeal(key, meal, theme.id, date).catch((error) =>

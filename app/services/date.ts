@@ -41,6 +41,17 @@ export const getWeekdayDates = (baseDate: Date): Date[] => {
   });
 };
 
+// Monday through Friday of the current week and the following week
+export const getCurrentAndNextWeekDates = (
+  baseDate: Date = getNextMealDate()
+): Date[] => {
+  const currentWeek = getWeekdayDates(baseDate);
+  const nextWeekMonday = new Date(currentWeek[0]);
+  nextWeekMonday.setUTCDate(nextWeekMonday.getUTCDate() + 7);
+
+  return [...currentWeek, ...getWeekdayDates(nextWeekMonday)];
+};
+
 /** Whether the meal date falls in the run-up to Christmas, 1 to 24 December. */
 export const isChristmasSeason = (date: Date) => {
   const isDecember = date.getUTCMonth() === 11;

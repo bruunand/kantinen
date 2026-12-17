@@ -11,16 +11,21 @@ import { createReadableStreamFromReadable } from "@remix-run/node";
 import { RemixServer } from "@remix-run/react";
 import { isbot } from "isbot";
 import { renderToPipeableStream } from "react-dom/server";
+import { migrateOnStartup } from "~/db/migrate";
 
 const ABORT_DELAY = 60_000; // This is set high to make sure we have time to calculate an image background
 
-export default function handleRequest(
+const startupMigration = migrateOnStartup();
+
+export default async function handleRequest(
   request: Request,
   responseStatusCode: number,
   responseHeaders: Headers,
   remixContext: EntryContext,
   loadContext: AppLoadContext
 ) {
+  await startupMigration;
+
   return isbot(request.headers.get("user-agent"))
     ? handleBotRequest(
         request,
